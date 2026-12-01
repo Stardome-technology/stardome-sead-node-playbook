@@ -1,0 +1,47 @@
+# stardome-sead-node-playbook
+
+This repository is the home of an Ansible playbook that prepares hosts to run
+a SEAD node. Its first content is the set of checks that every pull request
+must pass.
+
+## Before you begin
+
+Install the following tools:
+
+- GNU Make 3.81 or later
+- curl
+- [uv](https://docs.astral.sh/uv/) 0.13.10, which installs Python 3.14 and
+  the Python tools when it first runs
+
+## Check the YAML files
+
+To check every YAML file with yamllint, run the following command:
+
+```sh
+make lint
+```
+
+The command fails on any error or warning. CI runs the same command on each
+pull request.
+
+## Update the ignore rules
+
+`make gitignore` writes `.gitignore` from the gitignore.io templates that the
+`GITIGNORE_TEMPLATES` variable in the `Makefile` lists, followed by the rules in
+`.gitignore.override`.
+
+To add a rule, add it to `.gitignore.override`, and then run the following
+command:
+
+```sh
+make gitignore
+```
+
+This command needs network access to gitignore.io.
+
+Don't edit `.gitignore` directly, because `make gitignore` overwrites it.
+
+## License
+
+This project is licensed under the Apache License 2.0. For details, see
+[LICENSE](LICENSE).
