@@ -1,0 +1,5 @@
+---
+extends: default
+# The virtual environment that uv creates holds third-party YAML files.
+ignore: |
+  .venv/
