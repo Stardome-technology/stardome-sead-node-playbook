@@ -6,7 +6,7 @@ empty :=
 space := $(empty) $(empty)
 comma := ,
 
-.PHONY: gitignore
+.PHONY: gitignore lint
 
 # Writes the sorted templates followed by .gitignore.override, and replaces
 # .gitignore only when every command succeeds.
@@ -21,3 +21,5 @@ gitignore:
 	chmod 644 "$$tmp"; \
 	mv "$$tmp" .gitignore
 
+lint:
+	uv run --locked yamllint --strict .
