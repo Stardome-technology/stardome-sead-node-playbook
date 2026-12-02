@@ -26,18 +26,59 @@ make lint
 The command fails on any error or warning. CI runs the same command on each
 pull request.
 
+## Scan for secrets
+
+To scan the staged changes for secrets, such as API keys and tokens, run the
+following command:
+
+```sh
+make secret-scan
+```
+
+The first time it runs, the command downloads
+[betterleaks](https://github.com/betterleaks/betterleaks) into `.tools/` and
+checks the download against the SHA-256 checksum that the `Makefile` records. It
+supports macOS on Apple silicon and Linux on x86-64.
+
+The command fails if it finds a secret, and prints the rule, file and line of
+each finding, with the secret redacted. If a finding is a real secret, remove it
+from your change. If you've already pushed it, also revoke it, because removing
+it doesn't remove it from the history. If a finding isn't a secret, add a
+`betterleaks:allow` comment to its line.
+
+In CI, the `secret-scan` job scans every commit of the pull request, because a
+secret that one commit adds and a later commit removes stays public in the pull
+request's history.
+
+## Write a pull request title
+
+Pull requests are squash-merged, so each pull request's title becomes a commit
+message on `main`. The title must follow Conventional Commits, such as
+`fix: correct the inventory path`. The `pr-title` job checks it on each pull
+request.
+
+To check a title before you open the pull request, run the following command:
+
+```sh
+PR_TITLE='fix: correct the inventory path' make pr-title
+```
+
 ## Run the checks before each commit
 
-To run `make lint` before each commit, install the Git hook with the following
+To run the checks before each commit, install the Git hooks with the following
 command:
 
 ```sh
 make hooks
 ```
 
-The hook checks only the files that Git tracks, and sets aside unstaged changes
-while it runs. CI still runs `make lint` on each pull request, because anyone
-can skip the hook.
+Before each commit, the hooks run `make lint` and `make secret-scan`, and then
+check that the commit message follows
+[Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/). While
+they run, the hooks set aside unstaged changes, so `make lint` checks the
+tracked files as you're about to commit them, and `make secret-scan` checks only
+the staged changes. CI still runs both commands on each pull request, because
+anyone can skip the hooks.
 
 ## Update the ignore rules
 
