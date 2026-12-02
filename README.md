@@ -13,9 +13,10 @@ Install the following tools:
 - [uv](https://docs.astral.sh/uv/) 0.13.10, which installs Python 3.14 and
   the Python tools when it first runs
 
-## Check the YAML files
+## Run the checks
 
-To check every YAML file that Git tracks with yamllint, run the following
+To check every YAML file that Git tracks with yamllint, and check that
+`.gitignore` and `.gitignore.override` match their checksums, run the following
 command:
 
 ```sh
@@ -44,6 +45,10 @@ can skip the hook.
 `GITIGNORE_TEMPLATES` variable in the `Makefile` lists, followed by the rules in
 `.gitignore.override`.
 
+`make gitignore` also writes `.gitignore.sha256`, the SHA-256 checksums of
+`.gitignore` and `.gitignore.override`, which `make lint` checks. Commit all
+three files together.
+
 To add a rule, add it to `.gitignore.override`, and then run the following
 command:
 
@@ -53,7 +58,9 @@ make gitignore
 
 This command needs network access to gitignore.io.
 
-Don't edit `.gitignore` directly, because `make gitignore` overwrites it.
+Don't edit `.gitignore` directly, because `make gitignore` overwrites it. If
+`make lint` reports a failed checksum, move any rule you added to `.gitignore`
+into `.gitignore.override`, and then run `make gitignore`.
 
 ## License
 
