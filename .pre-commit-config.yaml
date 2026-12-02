@@ -1,4 +1,5 @@
 ---
+default_install_hook_types: [pre-commit, commit-msg]
 repos:
   - repo: local
     hooks:
@@ -9,3 +10,15 @@ repos:
         pass_filenames: false
         always_run: true
         stages: [pre-commit]
+      - id: secret-scan
+        name: make secret-scan
+        language: system
+        entry: make secret-scan
+        pass_filenames: false
+        always_run: true
+        stages: [pre-commit]
+      - id: commit-msg
+        name: conventional-pre-commit
+        language: system
+        entry: uv run --locked conventional-pre-commit
+        stages: [commit-msg]
