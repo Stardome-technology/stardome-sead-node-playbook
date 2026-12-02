@@ -6,7 +6,7 @@ empty :=
 space := $(empty) $(empty)
 comma := ,
 
-.PHONY: gitignore lint
+.PHONY: gitignore hooks lint
 
 # Writes the sorted templates followed by .gitignore.override, and replaces
 # .gitignore only when every command succeeds.
@@ -21,5 +21,11 @@ gitignore:
 	chmod 644 "$$tmp"; \
 	mv "$$tmp" .gitignore
 
+# Installs the Git hook that runs `make lint` before each commit.
+hooks:
+	uv run --locked pre-commit install
+
+# Lints only the files Git tracks, since the hook sets aside unstaged changes
+# but not untracked files.
 lint:
-	uv run --locked yamllint --strict .
+	git ls-files -z -- '*.yml' '*.yaml' .yamllint | xargs -0 uv run --locked yamllint --strict

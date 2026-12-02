@@ -15,7 +15,8 @@ Install the following tools:
 
 ## Check the YAML files
 
-To check every YAML file with yamllint, run the following command:
+To check every YAML file that Git tracks with yamllint, run the following
+command:
 
 ```sh
 make lint
@@ -23,6 +24,19 @@ make lint
 
 The command fails on any error or warning. CI runs the same command on each
 pull request.
+
+## Run the checks before each commit
+
+To run `make lint` before each commit, install the Git hook with the following
+command:
+
+```sh
+make hooks
+```
+
+The hook checks only the files that Git tracks, and sets aside unstaged changes
+while it runs. CI still runs `make lint` on each pull request, because anyone
+can skip the hook.
 
 ## Update the ignore rules
 
