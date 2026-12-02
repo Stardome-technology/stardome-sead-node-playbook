@@ -21,5 +21,7 @@ gitignore:
 	chmod 644 "$$tmp"; \
 	mv "$$tmp" .gitignore
 
+# Lints only the files Git tracks, since the hook sets aside unstaged changes
+# but not untracked files.
 lint:
-	uv run --locked yamllint --strict .
+	git ls-files -z -- '*.yml' '*.yaml' .yamllint | xargs -0 uv run --locked yamllint --strict
