@@ -27,7 +27,7 @@ BETTERLEAKS_URL := https://github.com/betterleaks/betterleaks/releases/download/
 SECRET_SCAN_FLAGS = $(if $(SECRET_SCAN_RANGE),git --log-opts="$$SECRET_SCAN_RANGE",git --pre-commit --staged) \
 	--config .betterleaks.toml --redact --exit-code 2 --report-format json --report-path -
 
-.PHONY: FORCE gitignore hooks lint secret-scan
+.PHONY: FORCE gitignore hooks lint pr-title secret-scan
 
 # Writes the sorted templates followed by .gitignore.override, and the SHA-256
 # of .gitignore and .gitignore.override that `make lint` checks. Replaces
@@ -49,8 +49,8 @@ gitignore:
 	mv "$$sum" .gitignore.sha256; \
 	mv "$$tmp" .gitignore
 
-# Installs the Git hook that runs `make lint` and `make secret-scan` before
-# each commit.
+# Installs the Git hooks: `make lint` and `make secret-scan` before each
+# commit, and the commit message check.
 hooks:
 	uv run --locked pre-commit install
 
@@ -60,6 +60,17 @@ hooks:
 lint:
 	shasum -a 256 -c .gitignore.sha256
 	git ls-files -z -- '*.yml' '*.yaml' .yamllint | xargs -0 uv run --locked yamllint --strict
+
+# Checks the pull request title in PR_TITLE against Conventional Commits. The
+# shell reads the title from the environment, so Make never pastes it into the
+# command.
+pr-title:
+	@set -e; \
+	tmp=; \
+	trap 'rm -f "$$tmp"' EXIT HUP INT TERM; \
+	tmp=$$(mktemp); \
+	printf '%s\n' "$$PR_TITLE" > "$$tmp"; \
+	uv run --locked conventional-pre-commit --strict "$$tmp"
 
 # Scans for secrets with betterleaks; see SECRET_SCAN_FLAGS. With a range, it
 # first prints how many commits the range holds, since betterleaks reports only
