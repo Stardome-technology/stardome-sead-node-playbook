@@ -39,3 +39,4 @@ Temporary Items
 # Hand-written rules, appended after the gitignore.io templates by `make gitignore`.
 # Edit them here, not in .gitignore, which `make gitignore` overwrites.
 # Later rules win, so a `!pattern` here re-includes a file that a template ignores.
+.tools/

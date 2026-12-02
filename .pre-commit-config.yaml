@@ -9,3 +9,10 @@ repos:
         pass_filenames: false
         always_run: true
         stages: [pre-commit]
+      - id: secret-scan
+        name: make secret-scan
+        language: system
+        entry: make secret-scan
+        pass_filenames: false
+        always_run: true
+        stages: [pre-commit]
