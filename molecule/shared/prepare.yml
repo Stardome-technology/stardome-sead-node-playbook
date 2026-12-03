@@ -1,0 +1,12 @@
+---
+- name: Prepare
+  hosts: all
+  become: true
+  gather_facts: false
+  tasks:
+    # The box's netplan names an eth0 that the guest never has, so every boot
+    # waits 2 minutes for systemd-networkd-wait-online until the file goes.
+    - name: Remove the box's netplan file for a missing NIC
+      ansible.builtin.file:
+        path: /etc/netplan/01-netcfg.yaml
+        state: absent

@@ -1,0 +1,9 @@
+---
+# A scenario with no role, which tests the shared create, prepare, verify and
+# destroy steps until the first role's scenario arrives. It is also the
+# skeleton a role's scenario starts from: a copy named after the role, whose
+# converge.yml applies the role and whose verify.yml records each check and
+# asserts them all at its end. Every setting comes from
+# .config/molecule/config.yml.
+scenario:
+  name: placeholder

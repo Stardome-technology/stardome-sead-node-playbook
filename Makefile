@@ -1,5 +1,5 @@
 # gitignore.io templates that `make gitignore` writes to .gitignore, separated by spaces.
-GITIGNORE_TEMPLATES := macos
+GITIGNORE_TEMPLATES := ansible macos vagrant
 GITIGNORE_API := https://www.toptal.com/developers/gitignore/api
 
 empty :=
@@ -19,6 +19,37 @@ BETTERLEAKS_ASSET := $(BETTERLEAKS_ASSET_$(PLATFORM))
 BETTERLEAKS_SHA256 := $(BETTERLEAKS_SHA256_$(PLATFORM))
 BETTERLEAKS_URL := https://github.com/betterleaks/betterleaks/releases/download/v$(BETTERLEAKS_VERSION)/$(BETTERLEAKS_ASSET)
 
+YQ_VERSION := 4.54.3
+YQ_ASSET_Darwin_arm64 := yq_darwin_arm64
+YQ_SHA256_Darwin_arm64 := a2aebb93b5bdcb61bb76f630e42a0ef6a3ee10842a6516cd7b9e4080786ec593
+YQ_ASSET_Linux_x86_64 := yq_linux_amd64
+YQ_SHA256_Linux_x86_64 := 129534601871538efe0ba4c5e62a34fb1d5f469bcb975c4fddeb467d82974973
+YQ_ASSET := $(YQ_ASSET_$(PLATFORM))
+YQ_SHA256 := $(YQ_SHA256_$(PLATFORM))
+YQ_URL := https://github.com/mikefarah/yq/releases/download/v$(YQ_VERSION)/$(YQ_ASSET)
+
+# Vagrant runs the Molecule scenarios' VMs. CI installs the pinned package,
+# whose SHA-256 comes from HashiCorp's signed SHA256SUMS; on the Mac, you
+# install the same version yourself, and `make test` checks it.
+VAGRANT_VERSION := 2.4.9
+VAGRANT_DEB := vagrant_$(VAGRANT_VERSION)-1_amd64.deb
+VAGRANT_DEB_SHA256 := 42d830d05e6e9e647f8a5c854d9f5295e319dac74edd37d54b97b4f29cbbd70d
+VAGRANT_URL := https://releases.hashicorp.com/vagrant/$(VAGRANT_VERSION)/$(VAGRANT_DEB)
+VAGRANT_LIBVIRT_VERSION := 0.12.2
+
+# The Vagrant provider for each system: VirtualBox on the Mac, libvirt on Linux.
+VAGRANT_PROVIDER_Darwin := virtualbox
+VAGRANT_PROVIDER_Linux := libvirt
+VAGRANT_PROVIDER := $(VAGRANT_PROVIDER_$(shell uname -s))
+
+# The packages the libvirt provider needs on Ubuntu, from Ubuntu's archive,
+# unpinned: the runner image fixes the release.
+LIBVIRT_PACKAGES := build-essential libvirt-daemon-system libvirt-dev libxml2-dev \
+	libxslt-dev ovmf pkg-config qemu-system-x86 qemu-utils zlib1g-dev
+# With APT_ARCHIVES set, as CI sets it to a cached directory, apt keeps the
+# packages it downloads there.
+APT_FLAGS = -y -qq $(if $(APT_ARCHIVES),-o Dir::Cache::Archives="$$APT_ARCHIVES")
+
 # The secret scan's flags. With SECRET_SCAN_RANGE set to a base..head range,
 # as CI sets it, the scan reads each commit in the range; otherwise it reads
 # the staged changes, as the Git hook needs. The shell reads the range from the
@@ -27,7 +58,13 @@ BETTERLEAKS_URL := https://github.com/betterleaks/betterleaks/releases/download/
 SECRET_SCAN_FLAGS = $(if $(SECRET_SCAN_RANGE),git --log-opts="$$SECRET_SCAN_RANGE",git --pre-commit --staged) \
 	--config .betterleaks.toml --redact --exit-code 2 --report-format json --report-path -
 
-.PHONY: FORCE gitignore hooks lint pr-title secret-scan
+.PHONY: FORCE fmt gitignore hooks install-libvirt install-vagrant lint pr-title scenarios \
+	secret-scan test
+
+# Formats the YAML files that Git tracks with ansible-lint's fixes. Read the
+# diff: the fixes can change more than formatting.
+fmt:
+	git ls-files -z -- '*.yml' '*.yaml' .yamllint | xargs -0 uv run --locked ansible-lint --fix
 
 # Writes the sorted templates followed by .gitignore.override, and the SHA-256
 # of .gitignore and .gitignore.override that `make lint` checks. Replaces
@@ -54,12 +91,60 @@ gitignore:
 hooks:
 	uv run --locked pre-commit install
 
+# Installs the libvirt provider's packages on Ubuntu, opens /dev/kvm and the
+# libvirt socket to every user, and makes the directory that each VM's NVRAM
+# file goes in. For a CI runner, which nobody else uses.
+install-libvirt:
+	$(if $(filter Linux,$(shell uname -s)),,$(error install-libvirt runs only on Linux))
+	$(if $(APT_ARCHIVES),mkdir -p "$$APT_ARCHIVES/partial")
+	sudo apt-get update -qq
+	sudo apt-get install $(APT_FLAGS) $(LIBVIRT_PACKAGES)
+	echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | \
+		sudo tee /etc/udev/rules.d/99-kvm.rules
+	sudo udevadm control --reload-rules
+	sudo udevadm trigger --name-match=kvm
+	sudo chmod 666 /var/run/libvirt/libvirt-sock
+	sudo install -d -m 0777 /var/lib/libvirt/qemu/nvram
+
+# Installs the pinned Vagrant package on Linux x86-64 after checking its
+# SHA-256, then the pinned vagrant-libvirt plugin. Run install-libvirt first,
+# since the plugin builds against libvirt's headers.
+install-vagrant: .tools/$(VAGRANT_DEB)
+	cd .tools && printf '%s  %s\n' '$(VAGRANT_DEB_SHA256)' '$(VAGRANT_DEB)' | shasum -a 256 -c -
+	sudo apt-get install $(APT_FLAGS) ./.tools/$(VAGRANT_DEB)
+	vagrant plugin install vagrant-libvirt --plugin-version '$(VAGRANT_LIBVIRT_VERSION)'
+
 # Checks that .gitignore and .gitignore.override match the SHA-256 that
 # `make gitignore` wrote, then lints only the files Git tracks, since the hook
-# sets aside unstaged changes but not untracked files.
-lint:
+# sets aside unstaged changes but not untracked files: the YAML files with
+# ansible-lint, and the JSON files by parsing each one with yq. Last, it fails
+# on each Molecule scenario whose verify.yml is missing or holds no assertion.
+lint: .tools/yq
 	shasum -a 256 -c .gitignore.sha256
-	git ls-files -z -- '*.yml' '*.yaml' .yamllint | xargs -0 uv run --locked yamllint --strict
+	git ls-files -z -- '*.yml' '*.yaml' .yamllint | xargs -0 uv run --locked ansible-lint
+	@set -e; \
+	fail=0; \
+	for file in $$(git ls-files -- '*.json'); do \
+		if ! .tools/yq --input-format json '.' "$$file" > /dev/null; then \
+			printf '%s: not valid JSON\n' "$$file" >&2; \
+			fail=1; \
+		fi; \
+	done; \
+	exit "$$fail"
+	@set -e; \
+	fail=0; \
+	for scenario in $$(git ls-files -- ':(glob)molecule/*/molecule.yml'); do \
+		verify="$${scenario%/molecule.yml}/verify.yml"; \
+		count=0; \
+		if [ -f "$$verify" ]; then \
+			count=$$(.tools/yq '[.. | select(tag == "!!map") | keys | .[] | select(. == "ansible.builtin.assert" or . == "assert")] | length' "$$verify"); \
+		fi; \
+		if [ "$$count" -eq 0 ]; then \
+			printf '%s: no ansible.builtin.assert or assert task\n' "$$verify" >&2; \
+			fail=1; \
+		fi; \
+	done; \
+	exit "$$fail"
 
 # Checks the pull request title in PR_TITLE against Conventional Commits. The
 # shell reads the title from the environment, so Make never pastes it into the
@@ -72,6 +157,18 @@ pr-title:
 	printf '%s\n' "$$PR_TITLE" > "$$tmp"; \
 	uv run --locked conventional-pre-commit --strict "$$tmp"
 
+# Prints the Molecule scenarios as a JSON list, for CI's matrix.
+scenarios:
+	@set -e; \
+	sep=; \
+	printf '['; \
+	for scenario in $$(git ls-files -- ':(glob)molecule/*/molecule.yml'); do \
+		name="$${scenario#molecule/}"; \
+		printf '%s"%s"' "$$sep" "$${name%/molecule.yml}"; \
+		sep=,; \
+	done; \
+	printf ']\n'
+
 # Scans for secrets with betterleaks; see SECRET_SCAN_FLAGS. With a range, it
 # first prints how many commits the range holds, since betterleaks reports only
 # bytes: a range Git can't resolve fails the target before the scan, and a
@@ -81,6 +178,21 @@ secret-scan: .tools/betterleaks
 	count=$$(git rev-list --count "$$SECRET_SCAN_RANGE"); \
 	printf 'Commits in %s: %s\n' "$$SECRET_SCAN_RANGE" "$$count")
 	.tools/betterleaks $(SECRET_SCAN_FLAGS)
+
+# Runs the Molecule scenario that ROLE names, such as `make test
+# ROLE=placeholder`, after checking that the installed Vagrant is the pinned
+# one. The shell reads ROLE from the environment, so Make never pastes it into
+# the command.
+test:
+	$(if $(ROLE),,$(error Set ROLE to a scenario under molecule/, such as make test ROLE=placeholder))
+	$(if $(VAGRANT_PROVIDER),,$(error make test runs only on macOS and Linux))
+	@set -e; \
+	found=$$(vagrant --version 2>/dev/null || printf 'no Vagrant'); \
+	if [ "$$found" != 'Vagrant $(VAGRANT_VERSION)' ]; then \
+		printf 'make test needs Vagrant $(VAGRANT_VERSION), the pinned version; found: %s\n' "$$found" >&2; \
+		exit 1; \
+	fi
+	VAGRANT_DEFAULT_PROVIDER='$(VAGRANT_PROVIDER)' uv run --locked molecule test --scenario-name "$$ROLE"
 
 # Records the pinned version and SHA-256, and changes only when they change, so
 # that .tools/betterleaks is downloaded again after a bump.
@@ -102,5 +214,35 @@ secret-scan: .tools/betterleaks
 	tar -xzf "$$tmp/$(BETTERLEAKS_ASSET)" -C "$$tmp" betterleaks; \
 	touch "$$tmp/betterleaks"; \
 	mv "$$tmp/betterleaks" $@
+
+# Downloads the pinned Vagrant package; install-vagrant checks it before it
+# installs it.
+.tools/$(VAGRANT_DEB):
+	$(if $(filter Linux_x86_64,$(PLATFORM)),,$(error The pinned Vagrant package is for Linux x86-64; on the Mac, install Vagrant $(VAGRANT_VERSION) yourself))
+	@mkdir -p .tools
+	@set -e; \
+	tmp=; \
+	trap 'rm -f "$$tmp"' EXIT HUP INT TERM; \
+	tmp=$$(mktemp .tools/vagrant.XXXXXX); \
+	curl --fail --silent --show-error --location --output "$$tmp" '$(VAGRANT_URL)'; \
+	mv "$$tmp" $@
+
+.tools/yq.pin: FORCE
+	@mkdir -p .tools
+	@printf '%s %s\n' '$(YQ_VERSION)' '$(YQ_SHA256)' | cmp -s - $@ || \
+		printf '%s %s\n' '$(YQ_VERSION)' '$(YQ_SHA256)' > $@
+
+# Downloads the yq binary for this platform and checks its SHA-256 before it
+# makes it executable.
+.tools/yq: .tools/yq.pin
+	$(if $(YQ_SHA256),,$(error yq has no pinned release asset for $(PLATFORM)))
+	@set -e; \
+	tmp=; \
+	trap 'rm -rf "$$tmp"' EXIT HUP INT TERM; \
+	tmp=$$(mktemp -d .tools/yq.XXXXXX); \
+	curl --fail --silent --show-error --location --output "$$tmp/$(YQ_ASSET)" '$(YQ_URL)'; \
+	(cd "$$tmp" && printf '%s  %s\n' '$(YQ_SHA256)' '$(YQ_ASSET)' | shasum -a 256 -c -); \
+	chmod 755 "$$tmp/$(YQ_ASSET)"; \
+	mv "$$tmp/$(YQ_ASSET)" $@
 
 FORCE:

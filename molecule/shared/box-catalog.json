@@ -1,0 +1,27 @@
+{
+  "name": "mirror/bento-ubuntu-26.04",
+  "description": "Bento's ubuntu-26.04 boxes, mirrored for the Molecule scenarios. Vagrant checks each download against its SHA-256.",
+  "versions": [
+    {
+      "version": "202606.01.0",
+      "providers": [
+        {
+          "name": "libvirt",
+          "architecture": "amd64",
+          "default_architecture": true,
+          "url": "https://s3.gva2.infomaniak.cloud/bf5e2b2500eb4b7496e447dcf48c056a:stardome-vagrant-boxes/bento-ubuntu-26.04-202606.01.0/bento-ubuntu-26.04-202606.01.0-libvirt-amd64.box",
+          "checksum_type": "sha256",
+          "checksum": "f8781cd0c81a85f0afa9fad3c607344cd6eb0b246eca1e32ecd77bb91ffce2c3"
+        },
+        {
+          "name": "virtualbox",
+          "architecture": "arm64",
+          "default_architecture": true,
+          "url": "https://s3.gva2.infomaniak.cloud/bf5e2b2500eb4b7496e447dcf48c056a:stardome-vagrant-boxes/bento-ubuntu-26.04-202606.01.0/bento-ubuntu-26.04-202606.01.0-virtualbox-arm64.box",
+          "checksum_type": "sha256",
+          "checksum": "4973209c5e287750f955fdb625f6178d1e2db942695474598acd005f2d6b22ce"
+        }
+      ]
+    }
+  ]
+}
