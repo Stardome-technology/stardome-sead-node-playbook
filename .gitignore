@@ -1,5 +1,8 @@
-# Created by https://www.toptal.com/developers/gitignore/api/macos
-# Edit at https://www.toptal.com/developers/gitignore?templates=macos
+# Created by https://www.toptal.com/developers/gitignore/api/ansible,macos,vagrant
+# Edit at https://www.toptal.com/developers/gitignore?templates=ansible,macos,vagrant
+
+### Ansible ###
+*.retry
 
 ### macOS ###
 # General
@@ -33,7 +36,17 @@ Temporary Items
 # iCloud generated files
 *.icloud
 
-# End of https://www.toptal.com/developers/gitignore/api/macos
+### Vagrant ###
+# General
+.vagrant/
+
+# Log files (if you are creating logs in debug mode, uncomment this)
+# *.log
+
+### Vagrant Patch ###
+*.box
+
+# End of https://www.toptal.com/developers/gitignore/api/ansible,macos,vagrant
 
 ### Overrides ###
 # Hand-written rules, appended after the gitignore.io templates by `make gitignore`.

@@ -1,0 +1,40 @@
+# The VM of one Molecule scenario, which create.yml starts and destroy.yml
+# removes: VirtualBox with the arm64 box on a Mac, libvirt with the amd64 box
+# on Linux. Molecule's scenario name names the VM, so scenarios don't share
+# one. Vagrant fetches the box through box-catalog.json and checks its SHA-256.
+
+scenario = ENV.fetch("MOLECULE_SCENARIO_NAME")
+
+Vagrant.configure("2") do |config|
+  config.vm.box = "mirror/bento-ubuntu-26.04"
+  config.vm.box_version = "202606.01.0"
+  config.vm.box_url = "file://#{File.join(__dir__, "box-catalog.json")}"
+  config.vm.hostname = "molecule-#{scenario.tr("_", "-")}"
+  config.vm.synced_folder ".", "/vagrant", disabled: true
+
+  config.vm.provider "virtualbox" do |vb, override|
+    vb.name = "molecule-#{scenario}"
+    vb.cpus = 2
+    vb.memory = 3072
+    # VirtualBox's NAT reaches the guest only through ports forwarded to the
+    # Mac, so a host-only network gives the guest an address that checks from
+    # outside the VM can reach.
+    override.vm.network "private_network", type: "dhcp"
+  end
+
+  config.vm.provider "libvirt" do |lv|
+    lv.default_prefix = "molecule-#{scenario}-"
+    lv.driver = "kvm"
+    lv.cpus = 2
+    lv.memory = 3072
+    # The amd64 libvirt box is GPT with an EFI System partition and no BIOS
+    # boot partition, so it boots only with OVMF, not libvirt's default
+    # SeaBIOS. create.yml copies OVMF's variable store to the NVRAM path.
+    lv.machine_type = "q35"
+    lv.loader = "/usr/share/OVMF/OVMF_CODE_4M.fd"
+    lv.nvram = "/var/lib/libvirt/qemu/nvram/molecule-#{scenario}_VARS.fd"
+    # The box's netplan matches its NIC by this MAC, so the guest takes no
+    # DHCP lease with any other. Two VMs on one libvirt host would clash.
+    lv.management_network_mac = "52:54:00:12:34:56"
+  end
+end

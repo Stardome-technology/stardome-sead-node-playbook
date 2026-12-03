@@ -2,7 +2,8 @@
 
 This repository is the home of an Ansible playbook that prepares hosts to run
 a SEAD node. Its first content is the set of checks that every pull request
-must pass.
+must pass, and the Molecule setup that tests the playbook's roles in virtual
+machines.
 
 ## Before you begin
 
@@ -13,18 +14,72 @@ Install the following tools:
 - [uv](https://docs.astral.sh/uv/) 0.13.10, which installs Python 3.14 and
   the Python tools when it first runs
 
+To run the Molecule tests on macOS with Apple silicon, also install the
+following tools:
+
+- [Vagrant](https://developer.hashicorp.com/vagrant/install) 2.4.9, the
+  version that the `Makefile` pins
+- [VirtualBox](https://www.virtualbox.org/wiki/Downloads) 7.2
+
 ## Run the checks
 
-To check every YAML file that Git tracks with yamllint, and check that
-`.gitignore` and `.gitignore.override` match their checksums, run the following
-command:
+To run the checks, run the following command:
 
 ```sh
 make lint
 ```
 
+The command does the following:
+
+- Checks that `.gitignore` and `.gitignore.override` match their checksums.
+- Checks every YAML file that Git tracks with
+  [ansible-lint](https://docs.ansible.com/projects/lint/), using its
+  `production` profile. ansible-lint runs yamllint's rules with the settings in
+  `.yamllint`, and checks the syntax of each playbook.
+- Checks that every JSON file that Git tracks parses.
+- Checks that the `verify.yml` file of each Molecule scenario holds at least one
+  `ansible.builtin.assert` task. The first time it runs, the command downloads
+  [yq](https://github.com/mikefarah/yq) into `.tools/` and checks the download
+  against the SHA-256 checksum that the `Makefile` records.
+
 The command fails on any error or warning. CI runs the same command on each
 pull request.
+
+## Format YAML files
+
+To format the YAML files that Git tracks, run the following command:
+
+```sh
+make fmt
+```
+
+The command runs `ansible-lint --fix`, which can also change more than the
+formatting, so review the diff before you commit it.
+
+## Test in a virtual machine
+
+Each Molecule scenario under `molecule/` creates a virtual machine with
+Vagrant, applies its playbook, applies it again to check that nothing changes,
+runs it in check mode, and runs its `verify.yml` checks. `molecule/placeholder`
+tests this setup until the first role arrives.
+
+To run a scenario, run the following command, with the scenario's directory
+name as `ROLE`:
+
+```sh
+make test ROLE=placeholder
+```
+
+On macOS, the virtual machine runs on VirtualBox with the arm64 Ubuntu 26.04
+box. The command fails if the installed Vagrant isn't the version that the
+`Makefile` pins. The first run downloads the box, over 3 GB, from the URL
+in `molecule/shared/box-catalog.json`, and Vagrant checks it against the
+SHA-256 checksum listed there.
+
+In CI, the `scenario` jobs run every scenario in parallel on x86-64 runners,
+with libvirt and the amd64 box, and the `molecule` check passes only when all
+of them pass. Each job installs the pinned Vagrant package after checking its
+SHA-256 checksum.
 
 ## Scan for secrets
 

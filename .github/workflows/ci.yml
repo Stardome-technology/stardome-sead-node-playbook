@@ -37,3 +37,75 @@ jobs:
             ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD_SHA: >-
             ${{ github.event.pull_request.head.sha || github.event.after }}
+
+  scenarios:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      names: ${{ steps.list.outputs.names }}
+    steps:
+      # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - id: list
+        run: |
+          names=$(make scenarios)
+          printf 'names=%s\n' "$names" >> "$GITHUB_OUTPUT"
+
+  # Runs each Molecule scenario on an x86-64 runner, the only kind with KVM.
+  scenario:
+    name: scenario (${{ matrix.scenario }})
+    needs: scenarios
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: ${{ fromJSON(needs.scenarios.outputs.names) }}
+    env:
+      APT_ARCHIVES: ${{ github.workspace }}/.cache/apt
+    steps:
+      # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      # v10.4.0
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
+      # The runner image's version is part of the packages' cache key, so the
+      # cache takes the packages that a new image's apt update brings.
+      - id: image
+        run: printf 'version=%s\n' "$ImageVersion" >> "$GITHUB_OUTPUT"
+      # v6.1.0
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            .cache/apt/*.deb
+            .tools/vagrant_*.deb
+            ~/.vagrant.d/gems
+            ~/.vagrant.d/plugins.json
+          key: >-
+            packages-${{ runner.os }}-${{ steps.image.outputs.version }}-${{
+            hashFiles('Makefile') }}
+          restore-keys: packages-${{ runner.os }}-
+      # v6.1.0
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ~/.vagrant.d/boxes
+          key: box-${{ hashFiles('molecule/shared/box-catalog.json') }}
+      - run: make install-libvirt install-vagrant
+      - run: make test ROLE="$SCENARIO"
+        env:
+          SCENARIO: ${{ matrix.scenario }}
+
+  # The ruleset requires this one job, which passes only when every scenario
+  # passed, since a matrix reports one check per scenario.
+  molecule:
+    needs: scenario
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: test "$RESULT" = success
+        env:
+          RESULT: ${{ needs.scenario.result }}

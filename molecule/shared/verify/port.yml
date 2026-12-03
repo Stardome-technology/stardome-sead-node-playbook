@@ -1,0 +1,22 @@
+---
+# Checks from the controller, outside the VM, that a TCP port on the instance
+# answers or doesn't, and records the result. Takes verify_port and
+# verify_port_answers, true when the port should answer.
+- name: Probe the TCP port from outside the VM
+  ansible.builtin.wait_for:
+    host: "{{ ansible_host }}"
+    port: "{{ verify_port }}"
+    state: "{{ 'started' if verify_port_answers | bool else 'stopped' }}"
+    timeout: 10
+  delegate_to: localhost
+  register: verify_port_probe
+  ignore_errors: true
+
+- name: Record the probe
+  ansible.builtin.include_tasks: record.yml
+  vars:
+    verify_check: >-
+      TCP port {{ verify_port }} on {{ inventory_hostname }}
+      {{ 'answers' if verify_port_answers | bool else "doesn't answer" }}
+      from outside the VM
+    verify_ok: "{{ verify_port_probe is succeeded }}"

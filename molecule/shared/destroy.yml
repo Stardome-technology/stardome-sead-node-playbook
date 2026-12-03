@@ -1,0 +1,24 @@
+---
+- name: Destroy
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  environment:
+    VAGRANT_CWD: "{{ playbook_dir }}"
+    VAGRANT_DOTFILE_PATH: "{{ destroy_ephemeral }}/vagrant"
+  vars:
+    destroy_ephemeral: >-
+      {{ lookup('ansible.builtin.env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}
+  tasks:
+    - name: Destroy the VM
+      ansible.builtin.command:
+        argv: [vagrant, destroy, --force]
+      register: destroy_vm
+      changed_when: >-
+        'Destroying' in destroy_vm.stdout
+        or 'Deleting the machine' in destroy_vm.stdout
+
+    - name: Remove the instance config
+      ansible.builtin.file:
+        path: "{{ molecule_instance_config }}"
+        state: absent
