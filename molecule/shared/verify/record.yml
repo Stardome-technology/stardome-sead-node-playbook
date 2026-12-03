@@ -6,4 +6,4 @@
   ansible.builtin.set_fact:
     verify_results: >-
       {{ verify_results | default([])
-         + [{'check': verify_check, 'ok': verify_ok | bool}] }}
+        + [{'check': verify_check, 'ok': verify_ok | bool}] }}

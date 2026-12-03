@@ -28,6 +28,16 @@ YQ_ASSET := $(YQ_ASSET_$(PLATFORM))
 YQ_SHA256 := $(YQ_SHA256_$(PLATFORM))
 YQ_URL := https://github.com/mikefarah/yq/releases/download/v$(YQ_VERSION)/$(YQ_ASSET)
 
+EDITORCONFIG_CHECKER_VERSION := 4.0.2
+EDITORCONFIG_CHECKER_ASSET_Darwin_arm64 := editorconfig-checker-darwin-all.tar.gz
+EDITORCONFIG_CHECKER_SHA256_Darwin_arm64 := ff59f57717d95fc62b8e372c8051dbbb766f7d660942409a85d027b0feb2422c
+EDITORCONFIG_CHECKER_ASSET_Linux_x86_64 := editorconfig-checker-linux-amd64.tar.gz
+EDITORCONFIG_CHECKER_SHA256_Linux_x86_64 := 44efaef3ed14c6ab52eb87481d78e5e5c204796dccf26e2f4598a61ba17f8003
+EDITORCONFIG_CHECKER_ASSET := $(EDITORCONFIG_CHECKER_ASSET_$(PLATFORM))
+EDITORCONFIG_CHECKER_SHA256 := $(EDITORCONFIG_CHECKER_SHA256_$(PLATFORM))
+EDITORCONFIG_CHECKER_URL := https://github.com/editorconfig-checker/editorconfig-checker/releases/download/v$(EDITORCONFIG_CHECKER_VERSION)/$(EDITORCONFIG_CHECKER_ASSET)
+
+
 # Vagrant runs the Molecule scenarios' VMs. CI installs the pinned package,
 # whose SHA-256 comes from HashiCorp's signed SHA256SUMS; on the Mac, you
 # install the same version yourself, and `make test` checks it.
@@ -118,15 +128,17 @@ install-vagrant: .tools/$(VAGRANT_DEB)
 
 # Checks that .gitignore and .gitignore.override match the SHA-256 that
 # `make gitignore` wrote, then lints only the files Git tracks, since the hook
-# sets aside unstaged changes but not untracked files: the YAML files with
+# sets aside unstaged changes but not untracked files: every file's layout
+# against .editorconfig with editorconfig-checker, the YAML files with
 # ansible-lint, and the JSON files by parsing each one with yq. Then it fails on
 # each Molecule scenario whose verify.yml is missing or holds no assertion.
 # Last, it checks the workflows with actionlint, which runs the locked
 # shellcheck on each `run:` script and ignores only the unknown ubuntu-26.04
 # runner label until a release knows it, and with zizmor offline, so its result
 # doesn't depend on a GitHub token.
-lint: .tools/yq
+lint: .tools/editorconfig-checker .tools/yq
 	shasum -a 256 -c .gitignore.sha256
+	git ls-files -z | xargs -0 .tools/editorconfig-checker
 	git ls-files -z -- '*.yml' '*.yaml' .yamllint | xargs -0 uv run --locked ansible-lint
 	@set -e; \
 	fail=0; \
@@ -253,5 +265,24 @@ test:
 	(cd "$$tmp" && printf '%s  %s\n' '$(YQ_SHA256)' '$(YQ_ASSET)' | shasum -a 256 -c -); \
 	chmod 755 "$$tmp/$(YQ_ASSET)"; \
 	mv "$$tmp/$(YQ_ASSET)" $@
+
+.tools/editorconfig-checker.pin: FORCE
+	@mkdir -p .tools
+	@printf '%s %s\n' '$(EDITORCONFIG_CHECKER_VERSION)' '$(EDITORCONFIG_CHECKER_SHA256)' | cmp -s - $@ || \
+		printf '%s %s\n' '$(EDITORCONFIG_CHECKER_VERSION)' '$(EDITORCONFIG_CHECKER_SHA256)' > $@
+
+# Downloads the release asset for this platform and checks its SHA-256 before
+# it extracts anything.
+.tools/editorconfig-checker: .tools/editorconfig-checker.pin
+	$(if $(EDITORCONFIG_CHECKER_SHA256),,$(error editorconfig-checker has no pinned release asset for $(PLATFORM)))
+	@set -e; \
+	tmp=; \
+	trap 'rm -rf "$$tmp"' EXIT HUP INT TERM; \
+	tmp=$$(mktemp -d .tools/editorconfig-checker.XXXXXX); \
+	curl --fail --silent --show-error --location --output "$$tmp/$(EDITORCONFIG_CHECKER_ASSET)" '$(EDITORCONFIG_CHECKER_URL)'; \
+	(cd "$$tmp" && printf '%s  %s\n' '$(EDITORCONFIG_CHECKER_SHA256)' '$(EDITORCONFIG_CHECKER_ASSET)' | shasum -a 256 -c -); \
+	tar -xzf "$$tmp/$(EDITORCONFIG_CHECKER_ASSET)" -C "$$tmp" editorconfig-checker; \
+	touch "$$tmp/editorconfig-checker"; \
+	mv "$$tmp/editorconfig-checker" $@
 
 FORCE:
