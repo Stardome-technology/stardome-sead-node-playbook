@@ -1,0 +1,45 @@
+---
+# Runs each check and records its result, then asserts every result at the
+# end, so one run reports each failed check with its own message instead of
+# stopping at the first. The owners and modes are the ones the SEAD stack's
+# containers, which run as 10001:10001, and its backup script, which runs as
+# root, need.
+- name: Verify
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: The gossip identity directory is the container user's, mode 0700
+      ansible.builtin.include_tasks: ../shared/verify/directory.yml
+      vars:
+        verify_directory: The gossip identity directory
+        verify_directory_path: /var/lib/sead/gossip-keys
+        verify_directory_owner: 10001
+        verify_directory_group: 10001
+        verify_directory_mode: "0700"
+
+    - name: The key-file directory is the container user's, mode 0700
+      ansible.builtin.include_tasks: ../shared/verify/directory.yml
+      vars:
+        verify_directory: The key-file directory
+        verify_directory_path: "{{ directories_key_dir }}"
+        verify_directory_owner: 10001
+        verify_directory_group: 10001
+        verify_directory_mode: "0700"
+
+    - name: The backup directory is root's, mode 0700
+      ansible.builtin.include_tasks: ../shared/verify/directory.yml
+      vars:
+        verify_directory: The backup directory
+        verify_directory_path: /var/backups/sead
+        verify_directory_owner: 0
+        verify_directory_group: 0
+        verify_directory_mode: "0700"
+
+    - name: Every check holds
+      ansible.builtin.assert:
+        that: item.ok
+        fail_msg: "Failed: {{ item.check }}"
+        quiet: true
+      loop: "{{ verify_results }}"
+      loop_control:
+        label: "{{ item.check }}"

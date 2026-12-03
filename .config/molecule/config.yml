@@ -10,6 +10,10 @@ platforms:
   - name: instance
 
 ansible:
+  # Roles load from the collection's roles/ directory by their short names,
+  # since Molecule doesn't install the collection it runs in.
+  env:
+    ANSIBLE_ROLES_PATH: ${MOLECULE_PROJECT_DIRECTORY}/roles
   cfg:
     defaults:
       host_key_checking: false

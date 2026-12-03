@@ -1,0 +1,12 @@
+---
+# The directories role's scenario. Every other setting comes from
+# .config/molecule/config.yml. The inventory sets the one variable the role
+# requires, as an integrator's inventory would.
+scenario:
+  name: directories
+
+provisioner:
+  inventory:
+    group_vars:
+      all:
+        directories_key_dir: /opt/stardome-sead/keys
