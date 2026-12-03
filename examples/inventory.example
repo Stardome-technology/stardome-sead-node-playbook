@@ -1,0 +1,7 @@
+---
+# Copy this file into your private inventory as inventory.yml, then list your
+# hosts under the example group. If you rename the group, rename
+# group_vars/example.yml to match.
+example:
+  hosts:
+    node1.example.com:

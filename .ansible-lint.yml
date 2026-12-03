@@ -3,3 +3,14 @@ profile: production
 strict: true
 enable_list:
   - no-log-password
+# ansible-lint 26.11.1 flags the ansible-core versions it supports as
+# unsupported in meta/runtime.yml. Listing them keeps the meta-runtime rule on;
+# remove this once a release fixes ansible/ansible-lint#5236.
+supported_ansible_also:
+  - "2.20."
+  - "2.21."
+  - "2.22."
+# The collection's releases have no changelog yet. Remove this once the first
+# release adds one.
+skip_list:
+  - galaxy[no-changelog]

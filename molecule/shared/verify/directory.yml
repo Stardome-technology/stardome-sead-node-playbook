@@ -1,0 +1,23 @@
+---
+# Checks on the instance that a path is a directory with the expected owner,
+# group and mode, and records the result as one check. Takes verify_directory,
+# what the directory is for, verify_directory_path, verify_directory_owner and
+# verify_directory_group, both numeric IDs, and verify_directory_mode, such as
+# "0700".
+- name: Read the directory
+  ansible.builtin.stat:
+    path: "{{ verify_directory_path }}"
+  register: verify_directory_stat
+
+- name: Record the directory check
+  ansible.builtin.include_tasks: record.yml
+  vars:
+    verify_check: >-
+      {{ verify_directory }} {{ verify_directory_path }} is a directory owned
+      {{ verify_directory_owner }}:{{ verify_directory_group }} with mode
+      {{ verify_directory_mode }}
+    verify_ok: >-
+      {{ verify_directory_stat.stat.isdir | default(false)
+        and verify_directory_stat.stat.uid == verify_directory_owner | int
+        and verify_directory_stat.stat.gid == verify_directory_group | int
+        and verify_directory_stat.stat.mode == verify_directory_mode }}

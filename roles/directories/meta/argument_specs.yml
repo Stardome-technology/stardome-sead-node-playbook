@@ -1,0 +1,54 @@
+---
+argument_specs:
+  main:
+    short_description: Create the host directories the SEAD stack mounts
+    description:
+      - Creates the gossip identity, key-file and backup directories of a
+        SEAD node, owned by the user each one serves.
+    options:
+      directories_gossip_identity_dir:
+        type: path
+        default: /var/lib/sead/gossip-keys
+        description:
+          - The directory gossip-node keeps its libp2p identity key in, the
+            stack's C(GOSSIP_IDENTITY_DIR).
+      directories_key_dir:
+        type: path
+        required: true
+        description:
+          - The directory that holds edge-service's key files, the C(keys/)
+            directory of the stack's clone on the host.
+      directories_backup_dir:
+        type: path
+        default: /var/backups/sead
+        description:
+          - The directory the stack's backup script writes to, its
+            C(BACKUP_ROOT).
+      directories_container_uid:
+        type: int
+        default: 10001
+        description:
+          - The owner of the gossip identity and key-file directories, the
+            user ID the stack's images run as.
+      directories_container_gid:
+        type: int
+        default: 10001
+        description:
+          - The group of the gossip identity and key-file directories, the
+            group ID the stack's images run as.
+      directories_backup_uid:
+        type: int
+        default: 0
+        description:
+          - The owner of the backup directory, root, since the stack's backup
+            script runs as root.
+      directories_backup_gid:
+        type: int
+        default: 0
+        description:
+          - The group of the backup directory, root's group.
+      directories_mode:
+        type: str
+        default: "0700"
+        description:
+          - The mode of every directory the role creates.

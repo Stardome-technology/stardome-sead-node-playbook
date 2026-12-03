@@ -1,0 +1,7 @@
+---
+# The variables you must set for the hosts in the example group. Replace each
+# placeholder. Read each secret at run time with a lookup wrapped in
+# register_secret, on one line.
+
+# The keys/ directory of the SEAD stack's clone on each host.
+directories_key_dir: <path of the SEAD stack's clone>/keys

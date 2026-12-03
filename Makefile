@@ -150,7 +150,9 @@ install-vagrant: .tools/$(VAGRANT_DEB)
 # shellcheck on each `run:` script and ignores only the unknown ubuntu-26.04
 # runner label until a release knows it, and with zizmor offline, so its result
 # doesn't depend on a GitHub token; the Markdown files with rumdl; and their
-# prose with Vale's Google style.
+# prose with Vale's Google style. Last, it fails on each line in examples/ or
+# README.md that holds a lookup or a query without register_secret, so that
+# Ansible masks every secret those files show how to read.
 lint: .tools/editorconfig-checker .tools/styles/Google .tools/vale .tools/yq
 	shasum -a 256 -c .gitignore.sha256
 	git ls-files -z | xargs -0 .tools/editorconfig-checker
@@ -198,6 +200,10 @@ lint: .tools/editorconfig-checker .tools/styles/Google .tools/vale .tools/yq
 		printf '%s\n' "$$out" >&2; \
 		exit "$$status"; \
 	fi
+	@if git grep -n -e 'lookup(' -e 'query(' -- examples README.md | grep -v -F '| register_secret'; then \
+		printf 'Wrap each lookup or query above in | register_secret, on one line.\n' >&2; \
+		exit 1; \
+	fi
 
 # Checks the pull request title in PR_TITLE against Conventional Commits. The
 # shell reads the title from the environment, so Make never pastes it into the
@@ -233,11 +239,11 @@ secret-scan: .tools/betterleaks
 	.tools/betterleaks $(SECRET_SCAN_FLAGS)
 
 # Runs the Molecule scenario that ROLE names, such as `make test
-# ROLE=placeholder`, after checking that the installed Vagrant is the pinned
+# ROLE=directories`, after checking that the installed Vagrant is the pinned
 # one. The shell reads ROLE from the environment, so Make never pastes it into
 # the command.
 test:
-	$(if $(ROLE),,$(error Set ROLE to a scenario under molecule/, such as make test ROLE=placeholder))
+	$(if $(ROLE),,$(error Set ROLE to a scenario under molecule/, such as make test ROLE=directories))
 	$(if $(VAGRANT_PROVIDER),,$(error make test runs only on macOS and Linux))
 	@set -e; \
 	found=$$(vagrant --version 2>/dev/null || printf 'no Vagrant'); \
