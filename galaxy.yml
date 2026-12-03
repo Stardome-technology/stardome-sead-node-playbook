@@ -1,0 +1,39 @@
+---
+namespace: stardome
+name: sead_node
+version: 0.1.0
+readme: README.md
+authors:
+  - Stardome-technology
+description: Prepares hosts to run a SEAD node.
+license:
+  - Apache-2.0
+tags:
+  - infrastructure
+  - linux
+repository: https://github.com/Stardome-technology/stardome-sead-node-playbook
+issues: >-
+  https://github.com/Stardome-technology/stardome-sead-node-playbook/issues
+# The files that develop and test the collection, which integrators don't
+# need.
+build_ignore:
+  - .ansible
+  - .ansible-lint.yml
+  - .betterleaks.toml
+  - .config
+  - .editorconfig
+  - .github
+  - .gitignore
+  - .gitignore.override
+  - .gitignore.sha256
+  - .pre-commit-config.yaml
+  - .python-version
+  - .rumdl_cache
+  - .tools
+  - .vale.ini
+  - .venv
+  - .yamllint
+  - Makefile
+  - molecule
+  - pyproject.toml
+  - uv.lock

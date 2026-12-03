@@ -1,2 +1,24 @@
 ---
-[]
+- name: Create the gossip identity directory
+  ansible.builtin.file:
+    path: "{{ directories_gossip_identity_dir }}"
+    state: directory
+    owner: "{{ directories_container_uid }}"
+    group: "{{ directories_container_gid }}"
+    mode: "{{ directories_mode }}"
+
+- name: Create the key-file directory
+  ansible.builtin.file:
+    path: "{{ directories_key_dir }}"
+    state: directory
+    owner: "{{ directories_container_uid }}"
+    group: "{{ directories_container_gid }}"
+    mode: "{{ directories_mode }}"
+
+- name: Create the backup directory
+  ansible.builtin.file:
+    path: "{{ directories_backup_dir }}"
+    state: directory
+    owner: "{{ directories_backup_uid }}"
+    group: "{{ directories_backup_gid }}"
+    mode: "{{ directories_mode }}"

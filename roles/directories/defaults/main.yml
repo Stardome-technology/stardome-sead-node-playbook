@@ -1,0 +1,27 @@
+---
+# The host directories the SEAD stack mounts or writes to. The stack's images
+# run as 10001:10001 from v0.1.0, and its backup script runs as root.
+
+# The directory gossip-node keeps its libp2p identity key in, the stack's
+# GOSSIP_IDENTITY_DIR.
+directories_gossip_identity_dir: /var/lib/sead/gossip-keys
+
+# Required: the directory that holds edge-service's key files, the keys/
+# directory of the stack's clone on the host.
+# directories_key_dir:
+
+# The directory the stack's backup script writes to, its BACKUP_ROOT.
+directories_backup_dir: /var/backups/sead
+
+# The owner and group of the gossip identity and key-file directories: the
+# user the stack's images run as.
+directories_container_uid: 10001
+directories_container_gid: 10001
+
+# The owner and group of the backup directory: root, since the stack's backup
+# script runs as root.
+directories_backup_uid: 0
+directories_backup_gid: 0
+
+# The mode of every directory the role creates.
+directories_mode: "0700"

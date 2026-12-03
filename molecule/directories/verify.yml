@@ -3,10 +3,12 @@
 # end, so one run reports each failed check with its own message instead of
 # stopping at the first. The owners and modes are the ones the SEAD stack's
 # containers, which run as 10001:10001, and its backup script, which runs as
-# root, need.
+# root, need. It runs as root, since only root can read inside directories
+# of mode 0700 owned by other users.
 - name: Verify
   hosts: all
   gather_facts: false
+  become: true
   tasks:
     - name: The gossip identity directory is the container user's, mode 0700
       ansible.builtin.include_tasks: ../shared/verify/directory.yml

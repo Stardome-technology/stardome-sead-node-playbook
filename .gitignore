@@ -53,3 +53,5 @@ Temporary Items
 # Edit them here, not in .gitignore, which `make gitignore` overwrites.
 # Later rules win, so a `!pattern` here re-includes a file that a template ignores.
 .tools/
+# ansible-lint installs the collection here to resolve its roles.
+.ansible/

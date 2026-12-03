@@ -1,0 +1,6 @@
+---
+- name: Prepare the host to run a SEAD node
+  hosts: all
+  become: true
+  roles:
+    - role: stardome.sead_node.directories
