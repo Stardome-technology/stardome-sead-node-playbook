@@ -10,7 +10,7 @@
       ansible.builtin.include_tasks: ../shared/verify/port.yml
       vars:
         verify_port: 22
-        verify_port_answers: false
+        verify_port_answers: true
 
     - name: A port nothing listens on doesn't answer from outside the VM
       ansible.builtin.include_tasks: ../shared/verify/port.yml
