@@ -20,6 +20,7 @@ build_ignore:
   - .ansible
   - .ansible-lint.yml
   - .betterleaks.toml
+  - .cache
   - .config
   - .editorconfig
   - .github
