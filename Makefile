@@ -123,7 +123,8 @@ install-vagrant: .tools/$(VAGRANT_DEB)
 # each Molecule scenario whose verify.yml is missing or holds no assertion.
 # Last, it checks the workflows with actionlint, which runs the locked
 # shellcheck on each `run:` script and ignores only the unknown ubuntu-26.04
-# runner label until a release knows it.
+# runner label until a release knows it, and with zizmor offline, so its result
+# doesn't depend on a GitHub token.
 lint: .tools/yq
 	shasum -a 256 -c .gitignore.sha256
 	git ls-files -z -- '*.yml' '*.yaml' .yamllint | xargs -0 uv run --locked ansible-lint
@@ -152,6 +153,7 @@ lint: .tools/yq
 	exit "$$fail"
 	uv run --locked sh -c 'exec actionlint -shellcheck="$$VIRTUAL_ENV/bin/shellcheck" -pyflakes= \
 		-ignore='\''label "ubuntu-26\.04" is unknown'\'''
+	uv run --locked zizmor --offline .github/workflows/
 
 # Checks the pull request title in PR_TITLE against Conventional Commits. The
 # shell reads the title from the environment, so Make never pastes it into the
