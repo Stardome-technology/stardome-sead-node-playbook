@@ -1,4 +1,4 @@
-# stardome-sead-node-playbook
+# `stardome-sead-node-playbook`
 
 This repository is the home of an Ansible playbook that prepares hosts to run
 a SEAD node. Its first content is the set of checks that every pull request
@@ -11,6 +11,7 @@ Install the following tools:
 
 - GNU Make 3.81 or later
 - curl
+- unzip
 - [uv](https://docs.astral.sh/uv/) 0.13.10, which installs Python 3.14 and
   the Python tools when it first runs
 
@@ -32,18 +33,37 @@ make lint
 The command does the following:
 
 - Checks that `.gitignore` and `.gitignore.override` match their checksums.
+- Checks that every file that Git tracks follows the layout rules in
+  `.editorconfig`, such as UTF-8, LF line endings, a final newline, and no
+  trailing whitespace, with
+  [editorconfig-checker](https://github.com/editorconfig-checker/editorconfig-checker).
 - Checks every YAML file that Git tracks with
   [ansible-lint](https://docs.ansible.com/projects/lint/), using its
   `production` profile. ansible-lint runs yamllint's rules with the settings in
   `.yamllint`, and checks the syntax of each playbook.
 - Checks that every JSON file that Git tracks parses.
 - Checks that the `verify.yml` file of each Molecule scenario holds at least one
-  `ansible.builtin.assert` task. The first time it runs, the command downloads
-  [yq](https://github.com/mikefarah/yq) into `.tools/` and checks the download
-  against the SHA-256 checksum that the `Makefile` records.
+  `ansible.builtin.assert` task.
+- Checks the GitHub Actions workflows with
+  [actionlint](https://github.com/rhysd/actionlint), which also checks each
+  `run:` script with [ShellCheck](https://www.shellcheck.net/), and with
+  [zizmor](https://docs.zizmor.sh/), which looks for weaknesses such as script
+  injection. zizmor runs offline, so its result doesn't depend on a GitHub
+  token.
+- Checks the structure of every Markdown file that Git tracks with
+  [rumdl](https://github.com/rvben/rumdl), using markdownlint's rules.
+- Checks the prose of every Markdown file that Git tracks with
+  [Vale](https://vale.sh/) and its style for the
+  [Google developer documentation style guide](https://developers.google.com/style).
 
-The command fails on any error or warning. CI runs the same command on each
-pull request.
+The first time it runs, the command downloads
+[yq](https://github.com/mikefarah/yq), Vale with its Google style, and
+editorconfig-checker into `.tools/`, and checks each download against the
+SHA-256 checksum that the `Makefile` records.
+
+The command fails on any error or warning. Vale's suggestions don't fail it; to
+see them, run `.tools/vale README.md`. CI runs the same command on each pull
+request.
 
 ## Format YAML files
 
@@ -95,7 +115,7 @@ The first time it runs, the command downloads
 checks the download against the SHA-256 checksum that the `Makefile` records. It
 supports macOS on Apple silicon and Linux on x86-64.
 
-The command fails if it finds a secret, and prints the rule, file and line of
+The command fails if it finds a secret, and prints the rule, file, and line of
 each finding, with the secret redacted. If a finding is a real secret, remove it
 from your change. If you've already pushed it, also revoke it, because removing
 it doesn't remove it from the history. If a finding isn't a secret, add a

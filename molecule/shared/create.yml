@@ -74,9 +74,9 @@
           {{ create_ssh.HostName in ['127.0.0.1', 'localhost'] }}
         create_host_only: >-
           {{ create_addresses
-             | rejectattr('ifname', 'in', ['lo', create_route_device])
-             | map(attribute='addr_info') | flatten
-             | map(attribute='local') | first | default('') }}
+            | rejectattr('ifname', 'in', ['lo', create_route_device])
+            | map(attribute='addr_info') | flatten
+            | map(attribute='local') | first | default('') }}
 
     - name: Write the instance config
       ansible.builtin.copy:
