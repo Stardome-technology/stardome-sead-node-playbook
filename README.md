@@ -1,182 +1,112 @@
 # `stardome-sead-node-playbook`
 
-This repository is the home of an Ansible playbook that prepares hosts to run
-a SEAD node. Its first content is the set of checks that every pull request
-must pass, and the Molecule setup that tests the playbook's roles in virtual
-machines.
+This repository is the Ansible collection `stardome.sead_node`, which prepares
+hosts to run a SEAD node. Its `site` playbook applies the collection's roles to
+the hosts in your inventory.
 
-## Before you begin
+To contribute to the collection, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
-Install the following tools:
+## Requirements
 
-- GNU Make 3.81 or later
-- curl
-- unzip
-- [uv](https://docs.astral.sh/uv/) 0.13.10, which installs Python 3.14 and
-  the Python tools when it first runs
+- ansible-core 2.22 or later on the machine that runs the playbook.
+- Hosts that run Ubuntu 26.04, which the roles are tested on.
+- SSH access to each host as a user who can run commands with `sudo`.
 
-To run the Molecule tests on macOS with Apple silicon, also install the
-following tools:
+## Install
 
-- [Vagrant](https://developer.hashicorp.com/vagrant/install) 2.4.9, the
-  version that the `Makefile` pins
-- [VirtualBox](https://www.virtualbox.org/wiki/Downloads) 7.2
-
-## Run the checks
-
-To run the checks, run the following command:
+To install the collection from a release tag of this repository, run the
+following command, with the tag in place of `<tag>`:
 
 ```sh
-make lint
+ansible-galaxy collection install \
+  'git+https://github.com/Stardome-technology/stardome-sead-node-playbook.git,<tag>'
 ```
 
-The command does the following:
+## Quick start
 
-- Checks that `.gitignore` and `.gitignore.override` match their checksums.
-- Checks that every file that Git tracks follows the layout rules in
-  `.editorconfig`, such as UTF-8, LF line endings, a final newline, and no
-  trailing whitespace, with
-  [editorconfig-checker](https://github.com/editorconfig-checker/editorconfig-checker).
-- Checks every YAML file that Git tracks with
-  [ansible-lint](https://docs.ansible.com/projects/lint/), using its
-  `production` profile. ansible-lint runs yamllint's rules with the settings in
-  `.yamllint`, and checks the syntax of each playbook.
-- Checks that every JSON file that Git tracks parses.
-- Checks that the `verify.yml` file of each Molecule scenario holds at least one
-  `ansible.builtin.assert` task.
-- Checks the GitHub Actions workflows with
-  [actionlint](https://github.com/rhysd/actionlint), which also checks each
-  `run:` script with [ShellCheck](https://www.shellcheck.net/), and with
-  [zizmor](https://docs.zizmor.sh/), which looks for weaknesses such as script
-  injection. zizmor runs offline, so its result doesn't depend on a GitHub
-  token.
-- Checks the structure of every Markdown file that Git tracks with
-  [rumdl](https://github.com/rvben/rumdl), using markdownlint's rules.
-- Checks the prose of every Markdown file that Git tracks with
-  [Vale](https://vale.sh/) and its style for the
-  [Google developer documentation style guide](https://developers.google.com/style).
-
-The first time it runs, the command downloads
-[yq](https://github.com/mikefarah/yq), Vale with its Google style, and
-editorconfig-checker into `.tools/`, and checks each download against the
-SHA-256 checksum that the `Makefile` records.
-
-The command fails on any error or warning. Vale's suggestions don't fail it; to
-see them, run `.tools/vale README.md`. CI runs the same command on each pull
-request.
-
-## Format YAML files
-
-To format the YAML files that Git tracks, run the following command:
+Copy `examples/inventory.example` into your
+[private inventory](#private-inventory) as `inventory.yml`, and list your hosts
+in it. Copy `examples/group_vars/example.yml` into the inventory's
+`group_vars/` directory, and replace each placeholder. Then run the playbook:
 
 ```sh
-make fmt
+ansible-playbook -i inventory.yml stardome.sead_node.site
 ```
 
-The command runs `ansible-lint --fix`, which can also change more than the
-formatting, so review the diff before you commit it.
+## Private inventory
 
-## Test in a virtual machine
+Keep your inventory in a private Git repository of plain YAML files. Keep one
+inventory for each set of hosts, shared by everyone who runs the playbook on
+them, because two inventories for the same hosts undo each other's changes.
 
-Each Molecule scenario under `molecule/` creates a virtual machine with
-Vagrant, applies its playbook, applies it again to check that nothing changes,
-runs it in check mode, and runs its `verify.yml` checks. `molecule/placeholder`
-tests this setup until the first role arrives.
+Pin the collection to a release tag in the repository's `requirements.yml`:
 
-To run a scenario, run the following command, with the scenario's directory
-name as `ROLE`:
+```yaml
+collections:
+  - name: https://github.com/Stardome-technology/stardome-sead-node-playbook.git
+    type: git
+    version: <tag>
+```
+
+To install the pinned version, run the following command:
 
 ```sh
-make test ROLE=placeholder
+ansible-galaxy collection install -r requirements.yml
 ```
 
-On macOS, the virtual machine runs on VirtualBox with the arm64 Ubuntu 26.04
-box. The command fails if the installed Vagrant isn't the version that the
-`Makefile` pins. The first run downloads the box, over 3 GB, from the URL
-in `molecule/shared/box-catalog.json`, and Vagrant checks it against the
-SHA-256 checksum listed there.
+Don't store secrets in the inventory. Instead, read each secret when the
+playbook runs, with a command that prints it from your password manager, and
+wrap the lookup in `register_secret`, so that Ansible masks the secret in its
+output. Keep each lookup on one line:
 
-In CI, the `scenario` jobs run every scenario in parallel on x86-64 runners,
-with libvirt and the amd64 box, and the `molecule` check passes only when all
-of them pass. Each job installs the pinned Vagrant package after checking its
-SHA-256 checksum.
+```yaml
+api_token: "{{ lookup('pipe', '<command that prints it>') | register_secret }}"
+```
 
-## Scan for secrets
+## Run from AWX
 
-To scan the staged changes for secrets, such as API keys and tokens, run the
-following command:
+AWX can't run a collection's playbook by its name. To run the collection from
+AWX, add the following playbook to your inventory's repository, and select it
+in the job template:
+
+```yaml
+---
+- ansible.builtin.import_playbook: stardome.sead_node.site
+```
+
+AWX installs the collection when the repository lists it in
+`collections/requirements.yml`, in the same form as `requirements.yml` in
+[Private inventory](#private-inventory).
+
+## Roles
+
+### `directories`
+
+Creates the host directories that the SEAD stack mounts, with the owners that
+its containers and its backup script need, and mode `0700`:
+
+- The gossip identity directory, `/var/lib/sead/gossip-keys` by default, owned
+  by `10001:10001`, the user that the stack's images run as.
+- The key-file directory, owned by `10001:10001`.
+- The backup directory, `/var/backups/sead` by default, owned by root, because
+  the backup script runs as root.
+
+You must set `directories_key_dir`, the path of the `keys/` directory in the
+SEAD stack's clone on each host. The role reads no secrets. For its other
+variables, see
+[`roles/directories/meta/argument_specs.yml`](roles/directories/meta/argument_specs.yml).
+
+## Variables
+
+Each role lists the variables that it reads in its `meta/argument_specs.yml`.
+To print a role's variables, with their descriptions, types, and defaults, run
+the following command with the role's name:
 
 ```sh
-make secret-scan
+ansible-doc -t role stardome.sead_node.directories
 ```
 
-The first time it runs, the command downloads
-[betterleaks](https://github.com/betterleaks/betterleaks) into `.tools/` and
-checks the download against the SHA-256 checksum that the `Makefile` records. It
-supports macOS on Apple silicon and Linux on x86-64.
-
-The command fails if it finds a secret, and prints the rule, file, and line of
-each finding, with the secret redacted. If a finding is a real secret, remove it
-from your change. If you've already pushed it, also revoke it, because removing
-it doesn't remove it from the history. If a finding isn't a secret, add a
-`betterleaks:allow` comment to its line.
-
-In CI, the `secret-scan` job scans every commit of the pull request, because a
-secret that one commit adds and a later commit removes stays public in the pull
-request's history.
-
-## Write a pull request title
-
-Pull requests are squash-merged, so each pull request's title becomes a commit
-message on `main`. The title must follow Conventional Commits, such as
-`fix: correct the inventory path`. The `pr-title` job checks it on each pull
-request.
-
-To check a title before you open the pull request, run the following command:
-
-```sh
-PR_TITLE='fix: correct the inventory path' make pr-title
-```
-
-## Run the checks before each commit
-
-To run the checks before each commit, install the Git hooks with the following
-command:
-
-```sh
-make hooks
-```
-
-Before each commit, the hooks run `make lint` and `make secret-scan`, and then
-check that the commit message follows
-[Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/). While
-they run, the hooks set aside unstaged changes, so `make lint` checks the
-tracked files as you're about to commit them, and `make secret-scan` checks only
-the staged changes. CI still runs both commands on each pull request, because
-anyone can skip the hooks.
-
-## Update the ignore rules
-
-`make gitignore` writes `.gitignore` from the gitignore.io templates that the
-`GITIGNORE_TEMPLATES` variable in the `Makefile` lists, followed by the rules in
-`.gitignore.override`.
-
-`make gitignore` also writes `.gitignore.sha256`, the SHA-256 checksums of
-`.gitignore` and `.gitignore.override`, which `make lint` checks. Commit all
-three files together.
-
-To add a rule, add it to `.gitignore.override`, and then run the following
-command:
-
-```sh
-make gitignore
-```
-
-This command needs network access to gitignore.io.
-
-Don't edit `.gitignore` directly, because `make gitignore` overwrites it. If
-`make lint` reports a failed checksum, move any rule you added to `.gitignore`
-into `.gitignore.override`, and then run `make gitignore`.
+The `group_vars` and `host_vars` in your inventory override the role defaults.
 
 ## License
 
