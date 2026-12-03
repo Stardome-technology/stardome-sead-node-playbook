@@ -93,7 +93,8 @@ hooks:
 
 # Installs the libvirt provider's packages on Ubuntu, opens /dev/kvm and the
 # libvirt socket to every user, and makes the directory that each VM's NVRAM
-# file goes in. For a CI runner, which nobody else uses.
+# file goes in, which create.yml writes to, so every user can reach and write
+# it. For a CI runner, which nobody else uses.
 install-libvirt:
 	$(if $(filter Linux,$(shell uname -s)),,$(error install-libvirt runs only on Linux))
 	$(if $(APT_ARCHIVES),mkdir -p "$$APT_ARCHIVES/partial")
@@ -104,6 +105,7 @@ install-libvirt:
 	sudo udevadm control --reload-rules
 	sudo udevadm trigger --name-match=kvm
 	sudo chmod 666 /var/run/libvirt/libvirt-sock
+	sudo chmod o+x /var/lib/libvirt/qemu
 	sudo install -d -m 0777 /var/lib/libvirt/qemu/nvram
 
 # Installs the pinned Vagrant package on Linux x86-64 after checking its
