@@ -37,6 +37,20 @@ EDITORCONFIG_CHECKER_ASSET := $(EDITORCONFIG_CHECKER_ASSET_$(PLATFORM))
 EDITORCONFIG_CHECKER_SHA256 := $(EDITORCONFIG_CHECKER_SHA256_$(PLATFORM))
 EDITORCONFIG_CHECKER_URL := https://github.com/editorconfig-checker/editorconfig-checker/releases/download/v$(EDITORCONFIG_CHECKER_VERSION)/$(EDITORCONFIG_CHECKER_ASSET)
 
+VALE_VERSION := 3.29.0
+VALE_ASSET_Darwin_arm64 := vale_$(VALE_VERSION)_macOS_arm64.tar.gz
+VALE_SHA256_Darwin_arm64 := 62b0eb911aa9255ad4520afa5284d0b8a27f11eea5ffe40390a1eaaca9baab73
+VALE_ASSET_Linux_x86_64 := vale_$(VALE_VERSION)_Linux_64-bit.tar.gz
+VALE_SHA256_Linux_x86_64 := 00356ae1bacd1160aa415664f3ed0d34ce9ef5319c61d31123a97366ea1a2f64
+VALE_ASSET := $(VALE_ASSET_$(PLATFORM))
+VALE_SHA256 := $(VALE_SHA256_$(PLATFORM))
+VALE_URL := https://github.com/errata-ai/vale/releases/download/v$(VALE_VERSION)/$(VALE_ASSET)
+
+# Vale's Google style, one asset for every platform. Its release has no
+# checksums file, so the SHA-256 is the one GitHub records for the asset.
+VALE_GOOGLE_VERSION := 0.7.2
+VALE_GOOGLE_SHA256 := c1f61ae1c4cee3f2c2ffb2912fbbdff48a02c0e47e114dfd6435b15438171d97
+VALE_GOOGLE_URL := https://github.com/errata-ai/Google/releases/download/v$(VALE_GOOGLE_VERSION)/Google.zip
 
 # Vagrant runs the Molecule scenarios' VMs. CI installs the pinned package,
 # whose SHA-256 comes from HashiCorp's signed SHA256SUMS; on the Mac, you
@@ -135,8 +149,9 @@ install-vagrant: .tools/$(VAGRANT_DEB)
 # Last, it checks the workflows with actionlint, which runs the locked
 # shellcheck on each `run:` script and ignores only the unknown ubuntu-26.04
 # runner label until a release knows it, and with zizmor offline, so its result
-# doesn't depend on a GitHub token; and the Markdown files with rumdl.
-lint: .tools/editorconfig-checker .tools/yq
+# doesn't depend on a GitHub token; the Markdown files with rumdl; and their
+# prose with Vale's Google style.
+lint: .tools/editorconfig-checker .tools/styles/Google .tools/vale .tools/yq
 	shasum -a 256 -c .gitignore.sha256
 	git ls-files -z | xargs -0 .tools/editorconfig-checker
 	git ls-files -z -- '*.yml' '*.yaml' .yamllint | xargs -0 uv run --locked ansible-lint
@@ -167,6 +182,22 @@ lint: .tools/editorconfig-checker .tools/yq
 		-ignore='\''label "ubuntu-26\.04" is unknown'\'''
 	uv run --locked zizmor --offline .github/workflows/
 	git ls-files -z -- '*.md' | xargs -0 uv run --locked rumdl check
+	@set -e; \
+	status=0; \
+	out=$$(git ls-files -z -- '*.md' | xargs -0 .tools/vale --minAlertLevel=warning --output=JSON) || status=$$?; \
+	alerts=$$(printf '%s\n' "$$out" | .tools/yq --input-format json --output-format yaml \
+		'to_entries | .[] | .key as $$file | .value[] | $$file + ":" + (.Line | tostring) + ":" + (.Span[0] | tostring) + ": " + .Severity + ": " + .Message + " (" + .Check + ")"') || { \
+		printf '%s\n' "$$out" >&2; \
+		exit 1; \
+	}; \
+	if [ -n "$$alerts" ]; then \
+		printf '%s\n' "$$alerts" >&2; \
+		exit 1; \
+	fi; \
+	if [ "$$status" -ne 0 ]; then \
+		printf '%s\n' "$$out" >&2; \
+		exit "$$status"; \
+	fi
 
 # Checks the pull request title in PR_TITLE against Conventional Commits. The
 # shell reads the title from the environment, so Make never pastes it into the
@@ -285,5 +316,44 @@ test:
 	tar -xzf "$$tmp/$(EDITORCONFIG_CHECKER_ASSET)" -C "$$tmp" editorconfig-checker; \
 	touch "$$tmp/editorconfig-checker"; \
 	mv "$$tmp/editorconfig-checker" $@
+
+.tools/vale.pin: FORCE
+	@mkdir -p .tools
+	@printf '%s %s\n' '$(VALE_VERSION)' '$(VALE_SHA256)' | cmp -s - $@ || \
+		printf '%s %s\n' '$(VALE_VERSION)' '$(VALE_SHA256)' > $@
+
+# Downloads the release asset for this platform and checks its SHA-256 before
+# it extracts anything.
+.tools/vale: .tools/vale.pin
+	$(if $(VALE_SHA256),,$(error Vale has no pinned release asset for $(PLATFORM)))
+	@set -e; \
+	tmp=; \
+	trap 'rm -rf "$$tmp"' EXIT HUP INT TERM; \
+	tmp=$$(mktemp -d .tools/vale.XXXXXX); \
+	curl --fail --silent --show-error --location --output "$$tmp/$(VALE_ASSET)" '$(VALE_URL)'; \
+	(cd "$$tmp" && printf '%s  %s\n' '$(VALE_SHA256)' '$(VALE_ASSET)' | shasum -a 256 -c -); \
+	tar -xzf "$$tmp/$(VALE_ASSET)" -C "$$tmp" vale; \
+	touch "$$tmp/vale"; \
+	mv "$$tmp/vale" $@
+
+.tools/styles/Google.pin: FORCE
+	@mkdir -p .tools/styles
+	@printf '%s %s\n' '$(VALE_GOOGLE_VERSION)' '$(VALE_GOOGLE_SHA256)' | cmp -s - $@ || \
+		printf '%s %s\n' '$(VALE_GOOGLE_VERSION)' '$(VALE_GOOGLE_SHA256)' > $@
+
+# Downloads Vale's Google style into .tools/styles/, the StylesPath that
+# .vale.ini sets, and checks its SHA-256 before it extracts anything. Replaces
+# the previous style only when every command succeeds.
+.tools/styles/Google: .tools/styles/Google.pin
+	@set -e; \
+	tmp=; \
+	trap 'rm -rf "$$tmp"' EXIT HUP INT TERM; \
+	tmp=$$(mktemp -d .tools/styles/Google.XXXXXX); \
+	curl --fail --silent --show-error --location --output "$$tmp/Google.zip" '$(VALE_GOOGLE_URL)'; \
+	(cd "$$tmp" && printf '%s  %s\n' '$(VALE_GOOGLE_SHA256)' 'Google.zip' | shasum -a 256 -c -); \
+	unzip -q "$$tmp/Google.zip" -d "$$tmp"; \
+	touch "$$tmp/Google"; \
+	rm -rf $@; \
+	mv "$$tmp/Google" $@
 
 FORCE:

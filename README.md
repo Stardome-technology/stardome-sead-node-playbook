@@ -1,4 +1,4 @@
-# stardome-sead-node-playbook
+# `stardome-sead-node-playbook`
 
 This repository is the home of an Ansible playbook that prepares hosts to run
 a SEAD node. Its first content is the set of checks that every pull request
@@ -95,7 +95,7 @@ The first time it runs, the command downloads
 checks the download against the SHA-256 checksum that the `Makefile` records. It
 supports macOS on Apple silicon and Linux on x86-64.
 
-The command fails if it finds a secret, and prints the rule, file and line of
+The command fails if it finds a secret, and prints the rule, file, and line of
 each finding, with the secret redacted. If a finding is a real secret, remove it
 from your change. If you've already pushed it, also revoke it, because removing
 it doesn't remove it from the history. If a finding isn't a secret, add a
