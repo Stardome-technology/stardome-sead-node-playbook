@@ -1,0 +1,25 @@
+---
+# Reads the leaf certificate the stand-in gateway serves on port 30080 into
+# verify_gateway_tls_served, empty when nothing answers. The leaf is the first
+# certificate in openssl's output.
+- name: Read the certificate the stand-in serves
+  # No built-in module opens a TLS connection and shows the certificate.
+  ansible.builtin.command:
+    argv:
+      - openssl
+      - s_client
+      - -connect
+      - 127.0.0.1:30080
+      - -servername
+      - gateway.sead.test
+    stdin: ""
+  register: verify_gateway_tls_s_client
+  changed_when: false
+  failed_when: false
+
+- name: Keep the served leaf certificate
+  ansible.builtin.set_fact:
+    verify_gateway_tls_served: >-
+      {{ verify_gateway_tls_s_client.stdout
+        | regex_search('-----BEGIN CERTIFICATE-----[^-]+-----END CERTIFICATE-----')
+        | default('', true) }}

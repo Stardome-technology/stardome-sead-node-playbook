@@ -1,0 +1,58 @@
+---
+# Checks that a forced renewal reaches the running stand-in within 1 minute:
+# the deploy hook installs the renewed files and restarts the gateway service,
+# since it loads its certificate only when it starts.
+- name: Renew with the stand-in running
+  block:
+    - name: Read the certificate before the renewal
+      ansible.builtin.include_tasks: leaf.yml
+
+    - name: Keep the certificate before the renewal
+      ansible.builtin.set_fact:
+        verify_gateway_tls_before: "{{ verify_gateway_tls_leaf }}"
+
+    - name: Force a renewal
+      # No module runs certbot.
+      ansible.builtin.command:
+        argv: "{{ verify_gateway_tls_renew }}"
+      changed_when: false
+
+    - name: Read the renewed certificate
+      ansible.builtin.include_tasks: leaf.yml
+
+    - name: Wait up to 1 minute for the stand-in to serve it
+      # No built-in module opens a TLS connection and shows the certificate.
+      ansible.builtin.command:
+        argv:
+          - openssl
+          - s_client
+          - -connect
+          - 127.0.0.1:30080
+          - -servername
+          - gateway.sead.test
+        stdin: ""
+      register: verify_gateway_tls_wait
+      until: verify_gateway_tls_leaf in verify_gateway_tls_wait.stdout
+      retries: 12
+      delay: 5
+      changed_when: false
+      failed_when: false
+
+    - name: Read the certificate the stand-in serves
+      ansible.builtin.include_tasks: stand_in.yml
+
+    - name: Record the renewal check
+      ansible.builtin.include_tasks: ../../shared/verify/record.yml
+      vars:
+        verify_check: >-
+          A forced renewal is served by the stand-in gateway within 1 minute
+        verify_ok: >-
+          {{ verify_gateway_tls_leaf != verify_gateway_tls_before
+            and verify_gateway_tls_served == verify_gateway_tls_leaf }}
+  rescue:
+    - name: Record the failed renewal
+      ansible.builtin.include_tasks: ../../shared/verify/record.yml
+      vars:
+        verify_check: >-
+          A forced renewal is served by the stand-in gateway within 1 minute
+        verify_ok: false

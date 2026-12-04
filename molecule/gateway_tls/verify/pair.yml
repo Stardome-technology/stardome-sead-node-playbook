@@ -1,0 +1,30 @@
+---
+# Reads the installed certificate and key, and sets
+# verify_gateway_tls_installed to the name of the pair in files/ they match:
+# first, second, or none. The task that reads the key prints nothing.
+- name: Read the installed certificate and key
+  ansible.builtin.slurp:
+    path: "{{ verify_gateway_tls_secrets }}/{{ item }}"
+  loop: [server.crt, server.key]
+  register: verify_gateway_tls_read
+  failed_when: false
+  no_log: true
+
+- name: Name the pair the installed files match
+  ansible.builtin.set_fact:
+    verify_gateway_tls_installed: >-
+      {%- set found = verify_gateway_tls_read.results
+        | map(attribute='content', default='')
+        | map('b64decode') | map('trim') | list -%}
+      {%- set ns = namespace(name='none') -%}
+      {%- for pair in ['first', 'second'] -%}
+      {%- if found == [
+          lookup('ansible.builtin.file',
+            verify_gateway_tls_files ~ '/' ~ pair ~ '.crt') | trim,
+          lookup('ansible.builtin.file',
+            verify_gateway_tls_files ~ '/' ~ pair ~ '.key') | trim] -%}
+      {%- set ns.name = pair -%}
+      {%- endif -%}
+      {%- endfor -%}
+      {{ ns.name }}
+  no_log: true

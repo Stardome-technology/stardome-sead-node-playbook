@@ -1,0 +1,17 @@
+---
+# The gateway_tls role's scenario for the acme_http01 mode. Every other
+# setting comes from .config/molecule/config.yml. The inventory sets the
+# variables the mode requires, as an integrator's inventory would, with
+# Pebble, the local ACME server converge.yml starts, as the CA, and a domain
+# that /etc/hosts points at the VM itself.
+scenario:
+  name: gateway_tls_acme
+
+provisioner:
+  inventory:
+    group_vars:
+      all:
+        gateway_tls_mode: acme_http01
+        gateway_tls_stack_dir: /opt/stardome-sead
+        gateway_tls_domain: gateway.sead.test
+        gateway_tls_acme_server: https://localhost:14000/dir

@@ -1,0 +1,48 @@
+---
+# Runs each check and records its result, then asserts every result at the
+# end, so one run reports each failed check with its own message instead of
+# stopping at the first. The checks from the renewal without a stack on renew
+# the certificate, and the stand-in's checks need a stack, so they run in this
+# order. It runs as root, since only root can read the keys and run certbot.
+- name: Verify
+  hosts: all
+  gather_facts: false
+  become: true
+  vars:
+    verify_gateway_tls_stack: /opt/stardome-sead
+    verify_gateway_tls_secrets: /opt/stardome-sead/secrets
+    verify_gateway_tls_live: /etc/letsencrypt/live/gateway.sead.test
+    verify_gateway_tls_renew:
+      - certbot
+      - renew
+      - --cert-name
+      - gateway.sead.test
+      - --force-renewal
+      - --non-interactive
+  tasks:
+    - name: The certbot package 4.0.0 is installed from Ubuntu's archive
+      ansible.builtin.include_tasks: verify/certbot.yml
+
+    - name: The certbot.timer unit is enabled and active
+      ansible.builtin.include_tasks: verify/timer.yml
+
+    - name: The installed certificate and key are the ones Pebble issued
+      ansible.builtin.include_tasks: verify/issued.yml
+
+    - name: Without a stack, a renewal installs the files and skips the restart
+      ansible.builtin.include_tasks: verify/no_stack.yml
+
+    - name: The stand-in gateway serves the installed certificate
+      ansible.builtin.include_tasks: verify/serves.yml
+
+    - name: A forced renewal is served by the stand-in within 1 minute
+      ansible.builtin.include_tasks: verify/renewal.yml
+
+    - name: Every check holds
+      ansible.builtin.assert:
+        that: item.ok
+        fail_msg: "Failed: {{ item.check }}"
+        quiet: true
+      loop: "{{ verify_results }}"
+      loop_control:
+        label: "{{ item.check }}"

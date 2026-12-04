@@ -1,2 +1,10 @@
 [extend]
 useDefault = true
+
+# The gateway_tls scenario's two fake keys, made only for its tests: the secret
+# check needs a fixed key committed in the scenario. Goes when the scenario no
+# longer commits them.
+[[allowlists]]
+description = "The gateway_tls scenario's fake keys"
+targetRules = ["private-key"]
+paths = ['''^molecule/gateway_tls/files/(first|second)\.key$''']

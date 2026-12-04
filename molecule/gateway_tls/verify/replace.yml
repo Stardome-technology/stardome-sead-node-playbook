@@ -1,0 +1,35 @@
+---
+# Checks that a run with the second pair and the overwrite flag replaces the
+# first pair, the positive control of keep.yml.
+- name: Run the role with the second pair and the overwrite flag
+  block:
+    - name: Run the role with the second pair and the flag
+      ansible.builtin.include_role:
+        name: gateway_tls
+      vars:
+        gateway_tls_cert: >-
+          {{ lookup('ansible.builtin.file',
+            verify_gateway_tls_files ~ '/second.crt') }}
+        gateway_tls_key: >-
+          {{ lookup('ansible.builtin.file',
+            verify_gateway_tls_files ~ '/second.key') }}
+        gateway_tls_overwrite: true
+
+    - name: Read the installed pair
+      ansible.builtin.include_tasks: pair.yml
+
+    - name: Record the check that the pair is replaced
+      ansible.builtin.include_tasks: ../../shared/verify/record.yml
+      vars:
+        verify_check: >-
+          With the overwrite flag, a run with another pair replaces the
+          installed certificate and key
+        verify_ok: "{{ verify_gateway_tls_installed == 'second' }}"
+  rescue:
+    - name: Record the failed run
+      ansible.builtin.include_tasks: ../../shared/verify/record.yml
+      vars:
+        verify_check: >-
+          With the overwrite flag, a run with another pair replaces the
+          installed certificate and key
+        verify_ok: false
