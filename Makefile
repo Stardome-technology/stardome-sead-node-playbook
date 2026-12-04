@@ -8,8 +8,11 @@ comma := ,
 
 # Binaries outside PyPI: a version and, for each platform the project runs on,
 # the SHA-256 of the release asset, from the release's own checksums file.
+# Renovate reads the `# renovate:` comment above each version to look up new
+# releases, but doesn't update the SHA-256 values: set them by hand in its PR.
 PLATFORM := $(shell uname -s)_$(shell uname -m)
 
+# renovate: datasource=github-releases depName=betterleaks/betterleaks
 BETTERLEAKS_VERSION := 1.10.1
 BETTERLEAKS_ASSET_Darwin_arm64 := betterleaks_$(BETTERLEAKS_VERSION)_darwin_arm64.tar.gz
 BETTERLEAKS_SHA256_Darwin_arm64 := ca91eb3b006f15478411f235b5e2712fb15cea74f6701ebadc2364efe0af1403
@@ -19,6 +22,7 @@ BETTERLEAKS_ASSET := $(BETTERLEAKS_ASSET_$(PLATFORM))
 BETTERLEAKS_SHA256 := $(BETTERLEAKS_SHA256_$(PLATFORM))
 BETTERLEAKS_URL := https://github.com/betterleaks/betterleaks/releases/download/v$(BETTERLEAKS_VERSION)/$(BETTERLEAKS_ASSET)
 
+# renovate: datasource=github-releases depName=mikefarah/yq
 YQ_VERSION := 4.54.3
 YQ_ASSET_Darwin_arm64 := yq_darwin_arm64
 YQ_SHA256_Darwin_arm64 := a2aebb93b5bdcb61bb76f630e42a0ef6a3ee10842a6516cd7b9e4080786ec593
@@ -28,6 +32,7 @@ YQ_ASSET := $(YQ_ASSET_$(PLATFORM))
 YQ_SHA256 := $(YQ_SHA256_$(PLATFORM))
 YQ_URL := https://github.com/mikefarah/yq/releases/download/v$(YQ_VERSION)/$(YQ_ASSET)
 
+# renovate: datasource=github-releases depName=editorconfig-checker/editorconfig-checker
 EDITORCONFIG_CHECKER_VERSION := 4.0.2
 EDITORCONFIG_CHECKER_ASSET_Darwin_arm64 := editorconfig-checker-darwin-all.tar.gz
 EDITORCONFIG_CHECKER_SHA256_Darwin_arm64 := ff59f57717d95fc62b8e372c8051dbbb766f7d660942409a85d027b0feb2422c
@@ -37,6 +42,7 @@ EDITORCONFIG_CHECKER_ASSET := $(EDITORCONFIG_CHECKER_ASSET_$(PLATFORM))
 EDITORCONFIG_CHECKER_SHA256 := $(EDITORCONFIG_CHECKER_SHA256_$(PLATFORM))
 EDITORCONFIG_CHECKER_URL := https://github.com/editorconfig-checker/editorconfig-checker/releases/download/v$(EDITORCONFIG_CHECKER_VERSION)/$(EDITORCONFIG_CHECKER_ASSET)
 
+# renovate: datasource=github-releases depName=errata-ai/vale
 VALE_VERSION := 3.29.0
 VALE_ASSET_Darwin_arm64 := vale_$(VALE_VERSION)_macOS_arm64.tar.gz
 VALE_SHA256_Darwin_arm64 := 62b0eb911aa9255ad4520afa5284d0b8a27f11eea5ffe40390a1eaaca9baab73
@@ -48,6 +54,7 @@ VALE_URL := https://github.com/errata-ai/vale/releases/download/v$(VALE_VERSION)
 
 # Vale's Google style, one asset for every platform. Its release has no
 # checksums file, so the SHA-256 is the one GitHub records for the asset.
+# renovate: datasource=github-releases depName=errata-ai/Google
 VALE_GOOGLE_VERSION := 0.7.2
 VALE_GOOGLE_SHA256 := c1f61ae1c4cee3f2c2ffb2912fbbdff48a02c0e47e114dfd6435b15438171d97
 VALE_GOOGLE_URL := https://github.com/errata-ai/Google/releases/download/v$(VALE_GOOGLE_VERSION)/Google.zip
@@ -55,10 +62,12 @@ VALE_GOOGLE_URL := https://github.com/errata-ai/Google/releases/download/v$(VALE
 # Vagrant runs the Molecule scenarios' VMs. CI installs the pinned package,
 # whose SHA-256 comes from HashiCorp's signed SHA256SUMS; on the Mac, you
 # install the same version yourself, and `make test` checks it.
+# renovate: datasource=custom.hashicorp depName=vagrant
 VAGRANT_VERSION := 2.4.9
 VAGRANT_DEB := vagrant_$(VAGRANT_VERSION)-1_amd64.deb
 VAGRANT_DEB_SHA256 := 42d830d05e6e9e647f8a5c854d9f5295e319dac74edd37d54b97b4f29cbbd70d
 VAGRANT_URL := https://releases.hashicorp.com/vagrant/$(VAGRANT_VERSION)/$(VAGRANT_DEB)
+# renovate: datasource=rubygems depName=vagrant-libvirt
 VAGRANT_LIBVIRT_VERSION := 0.12.2
 
 # The Vagrant provider for each system: VirtualBox on the Mac, libvirt on Linux.

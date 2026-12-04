@@ -14,3 +14,7 @@ rules:
   octal-values:
     forbid-implicit-octal: true
     forbid-explicit-octal: true
+  # Room for a SHA-pinned `uses:` line with its tag comment at the end, where
+  # Renovate updates it.
+  line-length:
+    max: 100

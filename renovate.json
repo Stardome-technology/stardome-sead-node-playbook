@@ -1,0 +1,104 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "timezone": "Europe/Rome",
+  "schedule": [
+    "before 6am on monday"
+  ],
+  "vulnerabilityAlerts": {
+    "schedule": [
+      "at any time"
+    ]
+  },
+  "dependencyDashboard": true,
+  "automerge": false,
+  "semanticCommits": "enabled",
+  "semanticCommitType": "build",
+  "semanticCommitScope": "deps",
+  "enabledManagers": [
+    "github-actions",
+    "pep621",
+    "pyenv",
+    "custom.regex"
+  ],
+  "lockFileMaintenance": {
+    "enabled": true,
+    "schedule": [
+      "before 6am on monday"
+    ]
+  },
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Binaries the Makefile pins, each under a `# renovate:` comment",
+      "managerFilePatterns": [
+        "/^Makefile$/"
+      ],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\n[A-Z0-9_]+_VERSION := (?<currentValue>\\S+)"
+      ],
+      "extractVersionTemplate": "^v?(?<version>.+)$"
+    },
+    {
+      "customType": "regex",
+      "description": "uv's required-version in pyproject.toml, which the pep621 manager doesn't read",
+      "managerFilePatterns": [
+        "/^pyproject\\.toml$/"
+      ],
+      "matchStrings": [
+        "required-version = \"==(?<currentValue>[^\"]+)\""
+      ],
+      "datasourceTemplate": "pypi",
+      "depNameTemplate": "uv"
+    }
+  ],
+  "customDatasources": {
+    "hashicorp": {
+      "defaultRegistryUrlTemplate": "https://api.releases.hashicorp.com/v1/releases/{{packageName}}?limit=20",
+      "transformTemplates": [
+        "{\"releases\": [$[is_prerelease = false].{\"version\": version, \"releaseTimestamp\": timestamp_created}]}"
+      ]
+    }
+  },
+  "packageRules": [
+    {
+      "description": "All GitHub Actions in one PR",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "groupName": "GitHub Actions"
+    },
+    {
+      "description": "Make-pinned binaries open a PR only once approved on the Dependency Dashboard, since their SHA-256 values are set by hand",
+      "matchManagers": [
+        "custom.regex"
+      ],
+      "dependencyDashboardApproval": true,
+      "matchFileNames": [
+        "Makefile"
+      ]
+    },
+    {
+      "description": "requires-python is a range set by hand",
+      "matchDepTypes": [
+        "requires-python"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "The runner label is set by hand",
+      "matchDatasources": [
+        "github-runners"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "A reminder on each actionlint-py PR to drop make lint's ignore for the runner label",
+      "matchPackageNames": [
+        "actionlint-py"
+      ],
+      "prBodyNotes": [
+        "Once this release knows the `ubuntu-26.04` runner label, remove the `-ignore` for it from `make lint` in the `Makefile`."
+      ]
+    }
+  ]
+}
