@@ -1,0 +1,9 @@
+---
+# The port that answers on the host itself, and the ports that the SEAD stack's
+# containers publish. Every other port is closed on the external interfaces.
+__firewall_ssh_port: 22
+__firewall_published_ports: [80, 30080, 31002]
+
+# The systemd unit that loads the rules, and the directory of its rules files.
+__firewall_unit: sead-firewall
+__firewall_rules_dir: /etc/sead-firewall
