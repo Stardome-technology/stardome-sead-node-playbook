@@ -1,0 +1,36 @@
+---
+argument_specs:
+  main:
+    short_description: Install Docker Engine and its plugins, pinned and held
+    description:
+      - Installs Docker Engine, its command-line client, containerd and the
+        Buildx and Compose plugins from Docker's apt repository, each at an
+        exact build, and holds them so that apt doesn't upgrade them.
+      - Configures the Docker daemon to use the iptables firewall backend.
+    options:
+      docker_ce_version:
+        type: str
+        default: 5:29.10.1-1~ubuntu.26.04~resolute
+        description:
+          - The exact build of C(docker-ce), Docker Engine.
+      docker_ce_cli_version:
+        type: str
+        default: 5:29.10.1-1~ubuntu.26.04~resolute
+        description:
+          - The exact build of C(docker-ce-cli), the docker command-line
+            client.
+      docker_containerd_version:
+        type: str
+        default: 2.4.2-4~ubuntu.26.04~resolute
+        description:
+          - The exact build of C(containerd.io), the container runtime.
+      docker_buildx_plugin_version:
+        type: str
+        default: 0.39.1-1~ubuntu.26.04~resolute
+        description:
+          - The exact build of C(docker-buildx-plugin), the Buildx plugin.
+      docker_compose_plugin_version:
+        type: str
+        default: 5.8.1-1~ubuntu.26.04~resolute
+        description:
+          - The exact build of C(docker-compose-plugin), the Compose plugin.
