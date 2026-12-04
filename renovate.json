@@ -49,6 +49,18 @@
       ],
       "datasourceTemplate": "pypi",
       "depNameTemplate": "uv"
+    },
+    {
+      "customType": "regex",
+      "description": "Docker's packages, which the docker role pins in its defaults and its argument specs, each under a `# renovate:` comment",
+      "managerFilePatterns": [
+        "/^roles/docker/defaults/main\\.yml$/",
+        "/^roles/docker/meta/argument_specs\\.yml$/"
+      ],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>deb) depName=(?<depName>\\S+)\\n\\s*(?:docker_\\w+_version|default): (?<currentValue>\\S+)"
+      ],
+      "registryUrlTemplate": "https://download.docker.com/linux/ubuntu?suite=resolute&components=stable&binaryArch=amd64"
     }
   ],
   "customDatasources": {
@@ -66,6 +78,21 @@
         "github-actions"
       ],
       "groupName": "GitHub Actions"
+    },
+    {
+      "description": "Docker's five packages in one PR, a major update included, so CI tests the builds together",
+      "matchDatasources": [
+        "deb"
+      ],
+      "matchPackageNames": [
+        "docker-ce",
+        "docker-ce-cli",
+        "containerd.io",
+        "docker-buildx-plugin",
+        "docker-compose-plugin"
+      ],
+      "groupName": "Docker packages",
+      "separateMajorMinor": false
     },
     {
       "description": "Make-pinned binaries open a PR only once approved on the Dependency Dashboard, since their SHA-256 values are set by hand",

@@ -1,0 +1,21 @@
+---
+# Checks that the FORWARD chain sends forwarded traffic to DOCKER-USER, where
+# the firewall's rules for containers go, for IPv4 and IPv6.
+- name: Read the FORWARD chain
+  # The iptables module only changes rules, so iptables and ip6tables read them.
+  ansible.builtin.command:
+    argv: ["{{ item }}", -S, FORWARD]
+  loop: [iptables, ip6tables]
+  register: verify_docker_forward
+  changed_when: false
+  failed_when: false
+
+- name: Record the FORWARD check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_check: FORWARD jumps to DOCKER-USER in both iptables and ip6tables
+    verify_ok: >-
+      {{ verify_docker_forward.results
+        | selectattr('rc', 'equalto', 0)
+        | selectattr('stdout_lines', 'contains', '-A FORWARD -j DOCKER-USER')
+        | list | length == 2 }}

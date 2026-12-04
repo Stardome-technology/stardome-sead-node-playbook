@@ -1,0 +1,24 @@
+---
+# The exact build of each Docker package that the role installs and holds, as
+# Docker's apt repository for Ubuntu 26.04 names it. To change a build, set the
+# variable in your inventory; the role installs it over the hold.
+
+# Docker Engine.
+# renovate: datasource=deb depName=docker-ce
+docker_ce_version: 5:29.10.1-1~ubuntu.26.04~resolute
+
+# The docker command-line client.
+# renovate: datasource=deb depName=docker-ce-cli
+docker_ce_cli_version: 5:29.10.1-1~ubuntu.26.04~resolute
+
+# containerd, the container runtime that Docker Engine runs containers with.
+# renovate: datasource=deb depName=containerd.io
+docker_containerd_version: 2.4.2-4~ubuntu.26.04~resolute
+
+# The Buildx plugin, which builds images.
+# renovate: datasource=deb depName=docker-buildx-plugin
+docker_buildx_plugin_version: 0.39.1-1~ubuntu.26.04~resolute
+
+# The Compose plugin, which runs `docker compose`.
+# renovate: datasource=deb depName=docker-compose-plugin
+docker_compose_plugin_version: 5.8.1-1~ubuntu.26.04~resolute

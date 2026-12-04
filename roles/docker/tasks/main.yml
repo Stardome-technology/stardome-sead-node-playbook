@@ -1,0 +1,57 @@
+---
+- name: Download Docker's apt key
+  ansible.builtin.get_url:
+    url: "{{ __docker_apt_key_url }}"
+    dest: "{{ __docker_apt_key_path }}"
+    checksum: "sha256:{{ __docker_apt_key_sha256 }}"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Add Docker's apt repository
+  ansible.builtin.deb822_repository:
+    name: docker
+    types: deb
+    uris: "{{ __docker_apt_uri }}"
+    suites: "{{ __docker_apt_suite }}"
+    components: stable
+    signed_by: "{{ __docker_apt_key_path }}"
+    # The module needs python3-debian, which Ubuntu doesn't install by default.
+    install_python_debian: true
+
+- name: Create Docker's configuration directory
+  ansible.builtin.file:
+    path: /etc/docker
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+# Written before the packages, so the daemon starts with it on the first run.
+- name: Configure the Docker daemon
+  ansible.builtin.template:
+    src: daemon.json.j2
+    dest: /etc/docker/daemon.json
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart Docker
+
+- name: Install the pinned Docker packages
+  ansible.builtin.apt:
+    name:
+      - docker-ce={{ docker_ce_version }}
+      - docker-ce-cli={{ docker_ce_cli_version }}
+      - containerd.io={{ docker_containerd_version }}
+      - docker-buildx-plugin={{ docker_buildx_plugin_version }}
+      - docker-compose-plugin={{ docker_compose_plugin_version }}
+    update_cache: true
+    allow_change_held_packages: true
+    allow_downgrade: true
+    install_recommends: false
+
+- name: Hold the Docker packages
+  ansible.builtin.dpkg_selections:
+    name: "{{ item }}"
+    selection: hold
+  loop: "{{ __docker_packages }}"

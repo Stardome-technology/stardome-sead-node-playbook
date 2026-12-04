@@ -1,0 +1,14 @@
+---
+# Checks that dpkg holds each of the five Docker packages, so that an apt
+# upgrade doesn't move them off their pinned builds.
+- name: Read the Docker packages
+  ansible.builtin.include_tasks: packages.yml
+
+- name: Record the hold check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_check: >-
+      docker-ce, docker-ce-cli, containerd.io, docker-buildx-plugin and
+      docker-compose-plugin are on hold
+    verify_ok: >-
+      {{ verify_docker_held | sort == verify_docker_builds.keys() | sort }}

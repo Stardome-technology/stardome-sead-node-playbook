@@ -1,0 +1,23 @@
+---
+# Checks that apt installed docker-ce from Docker's apt repository, which it
+# can only read once it trusts Docker's key.
+- name: Read where docker-ce comes from
+  # No module reads apt's policy, so apt-cache reads it.
+  ansible.builtin.command:
+    argv: [apt-cache, policy, docker-ce]
+  register: verify_docker_policy
+  changed_when: false
+  failed_when: false
+
+- name: Record the source check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_check: The installed docker-ce comes from Docker's apt repository
+    # apt-cache marks the installed build with ***, and lists its sources on
+    # the lines below it. The folded lines join with a space.
+    verify_docker_installed_source: >-
+      \*\*\* \S+ \d+\n(\s+\d+ \S+.*\n)*?\s+\d+
+      https://download\.docker\.com/linux/ubuntu
+    verify_ok: >-
+      {{ verify_docker_policy.stdout | default('')
+        is search(verify_docker_installed_source) }}

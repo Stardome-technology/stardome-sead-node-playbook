@@ -1,0 +1,18 @@
+---
+# Docker's apt repository for Ubuntu 26.04, and the key that signs it. The
+# SHA-256 is that of https://download.docker.com/linux/ubuntu/gpg on
+# 2026-12-04, so a changed key fails the download instead of being trusted.
+__docker_apt_key_url: https://download.docker.com/linux/ubuntu/gpg
+__docker_apt_key_sha256: >-
+  1500c1f56fa9e26b9b8f42452a553675796ade0807cdce11975eb98170b3a570
+__docker_apt_key_path: /etc/apt/keyrings/docker.asc
+__docker_apt_uri: https://download.docker.com/linux/ubuntu
+__docker_apt_suite: resolute
+
+# The packages the role installs at their pinned builds and holds.
+__docker_packages:
+  - docker-ce
+  - docker-ce-cli
+  - containerd.io
+  - docker-buildx-plugin
+  - docker-compose-plugin
