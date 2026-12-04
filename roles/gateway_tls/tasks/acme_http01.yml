@@ -1,0 +1,44 @@
+---
+- name: Install certbot from Ubuntu's archive
+  ansible.builtin.apt:
+    name: certbot
+    update_cache: true
+    cache_valid_time: 3600
+    install_recommends: false
+
+- name: Create certbot's deploy hook directory
+  ansible.builtin.file:
+    path: /etc/letsencrypt/renewal-hooks/deploy
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Install the deploy hook that hands renewed files to the gateway
+  ansible.builtin.template:
+    src: deploy-hook.sh.j2
+    dest: "{{ __gateway_tls_deploy_hook }}"
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Issue the certificate
+  # No built-in module runs certbot. It runs once: afterwards, certbot.timer
+  # renews the certificate. certbot runs the deploy hook after this issue
+  # and after each renewal, once even though the hook is also in its
+  # directory.
+  ansible.builtin.command:
+    argv: >-
+      {{ ['certbot', 'certonly', '--standalone', '--non-interactive',
+          '--agree-tos', '--server', gateway_tls_acme_server,
+          '--cert-name', gateway_tls_domain, '--domain', gateway_tls_domain,
+          '--deploy-hook', __gateway_tls_deploy_hook]
+        + (['--email', gateway_tls_acme_email] if gateway_tls_acme_email
+          else ['--register-unsafely-without-email']) }}
+    creates: /etc/letsencrypt/live/{{ gateway_tls_domain }}/fullchain.pem
+
+- name: Renew the certificate on certbot's timer
+  ansible.builtin.systemd_service:
+    name: certbot.timer
+    state: started
+    enabled: true

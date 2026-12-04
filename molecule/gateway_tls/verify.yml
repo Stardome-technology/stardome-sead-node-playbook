@@ -48,6 +48,9 @@
         verify_file_group: 10001
         verify_file_mode: "0640"
 
+    - name: A stack directory that doesn't exist fails the role, naming it
+      ansible.builtin.include_tasks: verify/missing.yml
+
     - name: Without the overwrite flag, another pair leaves both files unchanged
       ansible.builtin.include_tasks: verify/keep.yml
 

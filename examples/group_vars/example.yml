@@ -5,3 +5,14 @@
 
 # The keys/ directory of the SEAD stack's clone on each host.
 directories_key_dir: <path of the SEAD stack's clone>/keys
+
+# The SEAD stack's clone on each host. The gateway_tls role installs the
+# gateway's certificate and key in its secrets/ directory.
+gateway_tls_stack_dir: <path of the SEAD stack's clone>
+
+# The gateway's certificate, in PEM with its full chain, and its key, a
+# secret. To have certbot issue and renew the certificate instead, set
+# gateway_tls_mode to acme_http01 and gateway_tls_domain to the node's domain,
+# in place of these two.
+gateway_tls_cert: <the certificate in PEM, with its full chain>
+gateway_tls_key: "{{ lookup('pipe', '<command that prints the key>') | register_secret }}"

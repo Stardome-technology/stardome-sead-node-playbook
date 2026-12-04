@@ -1,0 +1,20 @@
+---
+- name: Install the certificate
+  ansible.builtin.copy:
+    content: "{{ gateway_tls_cert | trim }}\n"
+    dest: "{{ gateway_tls_stack_dir }}/secrets/server.crt"
+    owner: root
+    group: "{{ gateway_tls_group }}"
+    mode: "0640"
+    force: "{{ gateway_tls_overwrite }}"
+
+- name: Install the key
+  ansible.builtin.copy:
+    content: "{{ gateway_tls_key | trim }}\n"
+    dest: "{{ gateway_tls_stack_dir }}/secrets/server.key"
+    owner: root
+    group: "{{ gateway_tls_group }}"
+    mode: "0640"
+    force: "{{ gateway_tls_overwrite }}"
+  no_log: "{{ gateway_tls_no_log }}"
+  diff: false

@@ -156,6 +156,19 @@
         port: 14000
         timeout: 30
 
+- name: Stand in for the SEAD stack's clone
+  hosts: all
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Create the stack's directory, as its clone would
+      ansible.builtin.file:
+        path: /opt/stardome-sead
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
 - name: Converge
   hosts: all
   gather_facts: false

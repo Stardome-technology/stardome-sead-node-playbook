@@ -1,0 +1,77 @@
+---
+argument_specs:
+  main:
+    short_description: Install the SEAD gateway's TLS certificate and key
+    description:
+      - Installs the gateway's certificate and key as C(server.crt) and
+        C(server.key) in the node stack's C(secrets/) directory, which the
+        gateway mounts, owned by root and the gateway's group with mode
+        C(0640).
+      - With C(provided), installs the certificate and key you supply, and
+        leaves an installed pair's content alone unless
+        C(gateway_tls_overwrite) is true.
+      - With C(acme_http01), installs certbot from Ubuntu's archive, has it
+        issue the certificate over HTTP-01 on port 80, and renews it on
+        certbot's timer; a deploy hook installs each renewal and restarts the
+        stack's C(gateway) service.
+    options:
+      gateway_tls_mode:
+        type: str
+        choices: [provided, acme_http01]
+        default: provided
+        description:
+          - How the gateway gets its certificate. C(provided) installs the
+            one you supply, and renewing it is your job; C(acme_http01) has
+            certbot issue and renew it.
+      gateway_tls_stack_dir:
+        type: path
+        required: true
+        description:
+          - The node stack's directory on the host, the SEAD stack's clone.
+            The role installs the certificate and key in its C(secrets/)
+            directory.
+      gateway_tls_group:
+        type: int
+        default: 10001
+        description:
+          - The group of the C(secrets/) directory, the certificate and the
+            key, the group ID the gateway's image runs as.
+      gateway_tls_cert:
+        type: str
+        description:
+          - The certificate in PEM, with its full chain. Required with
+            C(provided).
+      gateway_tls_key:
+        type: str
+        no_log: true
+        description:
+          - The certificate's key in PEM, a secret. Required with
+            C(provided).
+      gateway_tls_overwrite:
+        type: bool
+        default: false
+        description:
+          - With C(provided), whether to replace a certificate and key
+            already installed.
+      gateway_tls_domain:
+        type: str
+        description:
+          - The node's domain, which must point at the host. Required with
+            C(acme_http01).
+      gateway_tls_acme_email:
+        type: str
+        default: ""
+        description:
+          - With C(acme_http01), the email the ACME account registers with.
+            Empty registers the account without one.
+      gateway_tls_acme_server:
+        type: str
+        default: https://acme-v02.api.letsencrypt.org/directory
+        description:
+          - With C(acme_http01), the ACME server's directory URL.
+      gateway_tls_no_log:
+        type: bool
+        default: true
+        description:
+          - Whether tasks that handle the key hide their output. Set it to
+            false only as an extra variable for one troubleshooting run.
