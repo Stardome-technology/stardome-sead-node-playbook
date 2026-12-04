@@ -1,7 +1,10 @@
 ---
-# Checks that a forced renewal reaches the running stand-in within 1 minute:
-# the deploy hook installs the renewed files and restarts the gateway service,
-# since it loads its certificate only when it starts.
+# Checks that a forced renewal reaches the running stand-in within 1 minute,
+# timed on the VM's clock from when certbot starts the deploy hook, as its log
+# records, to the check that first sees the renewed certificate served: the
+# hook installs the renewed files and restarts the gateway service, since it
+# loads its certificate only when it starts. The CA's own time to issue the
+# certificate is outside the window.
 - name: Renew with the stand-in running
   block:
     - name: Read the certificate before the renewal
@@ -15,6 +18,16 @@
       # No module runs certbot.
       ansible.builtin.command:
         argv: "{{ verify_gateway_tls_renew }}"
+      changed_when: false
+
+    - name: Read when certbot started the deploy hook
+      # No module searches a file's lines; certbot logs in the VM's time.
+      ansible.builtin.command:
+        argv:
+          - grep
+          - Running deploy-hook command
+          - /var/log/letsencrypt/letsencrypt.log
+      register: verify_gateway_tls_hook_log
       changed_when: false
 
     - name: Read the renewed certificate
@@ -41,6 +54,19 @@
     - name: Read the certificate the stand-in serves
       ansible.builtin.include_tasks: stand_in.yml
 
+    - name: Read the VM's time
+      ansible.builtin.setup:
+        gather_subset: [min]
+        filter: [ansible_date_time]
+
+    - name: Time from the deploy hook to the served certificate
+      ansible.builtin.set_fact:
+        verify_gateway_tls_elapsed: >-
+          {{ ((ansible_facts.date_time.date ~ ' ' ~ ansible_facts.date_time.time)
+              | to_datetime('%Y-%m-%d %H:%M:%S')
+            - (verify_gateway_tls_hook_log.stdout_lines | last)[:19]
+              | to_datetime('%Y-%m-%d %H:%M:%S')).total_seconds() }}
+
     - name: Record the renewal check
       ansible.builtin.include_tasks: ../../shared/verify/record.yml
       vars:
@@ -48,7 +74,8 @@
           A forced renewal is served by the stand-in gateway within 1 minute
         verify_ok: >-
           {{ verify_gateway_tls_leaf != verify_gateway_tls_before
-            and verify_gateway_tls_served == verify_gateway_tls_leaf }}
+            and verify_gateway_tls_served == verify_gateway_tls_leaf
+            and verify_gateway_tls_elapsed | float <= 60 }}
   rescue:
     - name: Record the failed renewal
       ansible.builtin.include_tasks: ../../shared/verify/record.yml

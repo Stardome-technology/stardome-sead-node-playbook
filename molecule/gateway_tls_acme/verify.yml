@@ -29,6 +29,9 @@
     - name: The installed certificate and key are the ones Pebble issued
       ansible.builtin.include_tasks: verify/issued.yml
 
+    - name: With the stack's copies gone, a run of the role puts them back
+      ansible.builtin.include_tasks: verify/reinstall.yml
+
     - name: Without a stack, a renewal installs the files and skips the restart
       ansible.builtin.include_tasks: verify/no_stack.yml
 
