@@ -1,0 +1,31 @@
+---
+# Checks, after the reboot, that FORWARD sends forwarded traffic to
+# DOCKER-USER in both iptables and ip6tables, and that DOCKER-USER holds the
+# firewall's drop for the external interface, so Docker kept the chain that
+# the firewall built before it started.
+- name: Read FORWARD and DOCKER-USER
+  # The iptables module only changes rules, so iptables and ip6tables read them.
+  ansible.builtin.command:
+    argv: ["{{ item.0 }}", -S, "{{ item.1 }}"]
+  loop: "{{ ['iptables', 'ip6tables'] | product(['FORWARD', 'DOCKER-USER']) }}"
+  register: verify_firewall_chains
+  changed_when: false
+  failed_when: false
+
+- name: Record the FORWARD check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_firewall_drop: >-
+      -A DOCKER-USER -i {{ verify_firewall_interface }} -j DROP
+    verify_check: >-
+      FORWARD jumps to DOCKER-USER, which drops the external interface's
+      traffic, in both iptables and ip6tables
+    verify_ok: >-
+      {{ verify_firewall_chains.results
+        | selectattr('rc', 'equalto', 0)
+        | selectattr('stdout_lines', 'contains', '-A FORWARD -j DOCKER-USER')
+        | list | length == 2
+        and verify_firewall_chains.results
+        | selectattr('rc', 'equalto', 0)
+        | selectattr('stdout_lines', 'contains', verify_firewall_drop)
+        | list | length == 2 }}

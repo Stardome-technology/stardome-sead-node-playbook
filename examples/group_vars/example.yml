@@ -5,3 +5,7 @@
 
 # The keys/ directory of the SEAD stack's clone on each host.
 directories_key_dir: <path of the SEAD stack's clone>/keys
+
+# The network interfaces whose incoming traffic the firewall filters, such as
+# [ens3]. List every interface that reaches a network you don't control.
+firewall_external_interfaces: [<external interface>]

@@ -1,0 +1,24 @@
+# {{ ansible_managed }}
+# Loads the firewall's rules before Docker starts. Docker requires this unit,
+# so it doesn't start when the rules fail to load.
+[Unit]
+Description=Firewall of a SEAD node: the DOCKER-USER and SEAD-INPUT chains
+DefaultDependencies=no
+Before=network-pre.target docker.service
+Wants=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+{% for action in ['ExecStart', 'ExecReload'] %}
+{% for family in ['iptables', 'ip6tables'] %}
+{{ action }}=/usr/sbin/{{ family }}-restore --wait --noflush \
+  {{ __firewall_rules_dir }}/rules.{{ 'v4' if family == 'iptables' else 'v6' }}
+{{ action }}=/bin/sh -c '{{ family }} --wait --check INPUT --jump SEAD-INPUT \
+  2>/dev/null || {{ family }} --wait --insert INPUT --jump SEAD-INPUT'
+{% endfor %}
+{% endfor %}
+
+[Install]
+WantedBy=multi-user.target
+RequiredBy=docker.service

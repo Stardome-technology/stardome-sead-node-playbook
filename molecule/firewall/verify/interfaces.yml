@@ -1,0 +1,33 @@
+---
+# Runs the role with no interface listed as external, and checks that it
+# fails with a message that names firewall_external_interfaces, rather than
+# guessing the interfaces.
+- name: Run the role with no external interface
+  block:
+    - name: Run the role
+      ansible.builtin.include_role:
+        name: firewall
+      vars:
+        firewall_external_interfaces: []
+
+    # Reached only when the role didn't fail.
+    - name: Record that the role ran without external interfaces
+      ansible.builtin.set_fact:
+        verify_firewall_interfaces_error: ""
+  # The role's failure is the outcome under test, and include_role can't
+  # register it, so rescue catches it with its message.
+  rescue:
+    - name: Keep the role's error message
+      ansible.builtin.set_fact:
+        verify_firewall_interfaces_error: >-
+          {{ ansible_failed_result.msg | default('') }}
+
+- name: Record the interfaces check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_check: >-
+      The role fails, with a message that names firewall_external_interfaces,
+      when no interface is listed as external
+    verify_ok: >-
+      {{ verify_firewall_interfaces_error
+        is search('firewall_external_interfaces') }}

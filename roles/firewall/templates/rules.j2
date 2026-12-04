@@ -1,0 +1,41 @@
+# {{ ansible_managed }}
+# The firewall's {{ 'IPv6' if __firewall_family == 'v6' else 'IPv4' }} rules, which {{ __firewall_unit }}.service loads with
+# {{ 'ip6tables' if __firewall_family == 'v6' else 'iptables' }}-restore --noflush, replacing only these two chains, in one step.
+# DOCKER-USER filters traffic to the ports that containers publish, and
+# SEAD-INPUT traffic to the host itself. Both let through only the allowed
+# ports, and only filter traffic that arrives on the external interfaces.
+{% set ipv6 = __firewall_family == 'v6' %}
+{% set sources = {30080: firewall_port_30080_sources, 31002: firewall_port_31002_sources} %}
+*filter
+:DOCKER-USER - [0:0]
+:SEAD-INPUT - [0:0]
+-F DOCKER-USER
+-F SEAD-INPUT
+{% if not ipv6 or firewall_ipv6 %}
+-A DOCKER-USER -m conntrack --ctstate RELATED,ESTABLISHED -j RETURN
+-A SEAD-INPUT -m conntrack --ctstate RELATED,ESTABLISHED -j RETURN
+{% for interface in firewall_external_interfaces %}
+{% if ipv6 %}
+-A SEAD-INPUT -i {{ interface }} -p ipv6-icmp -j RETURN
+-A SEAD-INPUT -i {{ interface }} -p udp -s fe80::/10 --dport 546 -j RETURN
+{% else %}
+-A SEAD-INPUT -i {{ interface }} -p icmp -j RETURN
+{% endif %}
+-A SEAD-INPUT -i {{ interface }} -p tcp --dport {{ __firewall_ssh_port }} -j RETURN
+{% for port in __firewall_published_ports %}
+{% set allowed = sources.get(port, []) | select('search', ':' if ipv6 else '^[^:]*$') | list %}
+{% if sources.get(port, []) | length == 0 %}
+-A DOCKER-USER -i {{ interface }} -p tcp -m conntrack --ctorigdstport {{ port }} -j RETURN
+-A SEAD-INPUT -i {{ interface }} -p tcp --dport {{ port }} -j RETURN
+{% else %}
+{% for source in allowed %}
+-A DOCKER-USER -i {{ interface }} -p tcp -s {{ source }} -m conntrack --ctorigdstport {{ port }} -j RETURN
+-A SEAD-INPUT -i {{ interface }} -p tcp -s {{ source }} --dport {{ port }} -j RETURN
+{% endfor %}
+{% endif %}
+{% endfor %}
+-A DOCKER-USER -i {{ interface }} -j DROP
+-A SEAD-INPUT -i {{ interface }} -j DROP
+{% endfor %}
+{% endif %}
+COMMIT

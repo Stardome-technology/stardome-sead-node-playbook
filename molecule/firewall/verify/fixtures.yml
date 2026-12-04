@@ -1,0 +1,64 @@
+---
+# Starts what the probes reach: a container on each allowed port, a container
+# on a port outside the list on an IPv4-only network and on an IPv6-enabled
+# one, and a service on the host itself. Each restarts with Docker, so they are
+# back after a reboot. The image holds only Ubuntu's static BusyBox, built on
+# the VM, so the run pulls nothing from a registry.
+- name: Install BusyBox for the test image
+  ansible.builtin.apt:
+    name: busybox-static
+    update_cache: true
+    install_recommends: false
+
+- name: Build the test image from BusyBox
+  # A pipe joins tar and docker import, and no module in ansible-core builds an
+  # image, so the shell runs them.
+  ansible.builtin.shell:
+    cmd: >-
+      set -o pipefail &&
+      tar -C / -c usr/bin/busybox
+      | docker import --change 'ENTRYPOINT ["/usr/bin/busybox"]' -
+      verify-busybox:latest
+    executable: /bin/bash
+  changed_when: true
+
+- name: Remove the test containers of an earlier run
+  # No module in ansible-core manages containers, so the docker CLI does.
+  ansible.builtin.command:
+    argv: [docker, rm, --force, "{{ item.name }}"]
+  loop: "{{ verify_firewall_containers }}"
+  loop_control:
+    label: "{{ item.name }}"
+  changed_when: true
+  # A container that doesn't exist is what this task wants.
+  failed_when: false
+
+- name: Remove the IPv6-enabled network of an earlier run
+  ansible.builtin.command:
+    argv: [docker, network, rm, --force, verify-ipv6]
+  changed_when: true
+
+- name: Create an IPv6-enabled network
+  ansible.builtin.command:
+    argv:
+      - docker
+      - network
+      - create
+      - --ipv6
+      - --subnet
+      - fd00:5ead:f1::/64
+      - verify-ipv6
+  changed_when: true
+
+- name: Start the test containers
+  ansible.builtin.command:
+    argv: >-
+      {{ ['docker', 'run', '--detach', '--restart', 'unless-stopped',
+          '--name', item.name, '--network', item.network]
+        + (['--publish', item.port ~ ':80'] if item.network != 'host' else [])
+        + ['verify-busybox:latest', 'httpd', '-f', '-p',
+          (item.port if item.network == 'host' else 80) | string] }}
+  loop: "{{ verify_firewall_containers }}"
+  loop_control:
+    label: "{{ item.name }}"
+  changed_when: true

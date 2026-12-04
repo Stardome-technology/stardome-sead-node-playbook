@@ -1,0 +1,19 @@
+---
+# Checks that, from outside the VM, only 22, 80, 30080 and 31002 answer over
+# IPv4 and IPv6, while containers publish 8080 on an IPv4-only network, where
+# Docker's userland proxy takes IPv6 connections, and 8090 on an IPv6-enabled
+# one, where Docker forwards them, and a service on the host listens on 8081.
+# Takes verify_firewall_when, the moment of the check.
+- name: Probe every port over IPv4 and IPv6
+  ansible.builtin.include_tasks: ../../shared/verify/probe.yml
+  vars:
+    verify_probe_check: >-
+      Only TCP 22, 80, 30080 and 31002 answer from outside the VM over IPv4
+      and IPv6, while 8080, 8081 and 8090 listen on the host,
+      {{ verify_firewall_when }}
+    verify_probe_listen: [8080, 8081, 8090]
+    verify_probes: >-
+      {{ (verify_firewall_ports
+          | map('combine', {'address': ansible_host}) | list)
+        + (verify_firewall_ports
+          | map('combine', {'address': verify_firewall_ipv6}) | list) }}

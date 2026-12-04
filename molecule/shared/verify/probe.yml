@@ -1,0 +1,56 @@
+---
+# Probes TCP ports on the instance from the controller, outside the VM, after
+# checking on the instance that the services behind them listen, and records
+# the result as one check, so that a port that gets no answer shows a firewall
+# at work and not a missing service. Takes verify_probe_check, the check's
+# name; verify_probes, a list of probes, each with a port, an address and
+# answers, true when the port should answer; and verify_probe_listen, the
+# ports that must answer on the instance itself. Optionally takes
+# verify_probe_other_failures, the failures of the caller's own probes. When
+# the check fails, its name ends with each failure.
+- name: Wait on the host for the services behind the ports
+  ansible.builtin.wait_for:
+    host: 127.0.0.1
+    port: "{{ item }}"
+    state: started
+    timeout: 60
+  loop: "{{ verify_probe_listen }}"
+  register: verify_probe_listening
+  ignore_errors: true
+
+- name: Probe the ports from outside the VM
+  ansible.builtin.wait_for:
+    host: "{{ item.address }}"
+    port: "{{ item.port }}"
+    state: "{{ 'started' if item.answers else 'stopped' }}"
+    timeout: 10
+  loop: "{{ verify_probes }}"
+  loop_control:
+    label: "{{ item.port }} on {{ item.address }}"
+  delegate_to: localhost
+  become: false
+  register: verify_probe_probed
+  ignore_errors: true
+
+- name: Record the probes
+  ansible.builtin.include_tasks: record.yml
+  vars:
+    verify_probe_failures: >-
+      {%- set failures = verify_probe_other_failures | default([]) | list -%}
+      {%- for result in verify_probe_listening.results | default([]) -%}
+      {%- if result is failed -%}
+      {{- failures.append(result.item ~ ' not listening on the host') or '' -}}
+      {%- endif -%}
+      {%- endfor -%}
+      {%- for result in verify_probe_probed.results | default([]) -%}
+      {%- if result is failed -%}
+      {{- failures.append(result.item.port ~ ' on ' ~ result.item.address
+        ~ (' not answering' if result.item.answers else ' answering'))
+        or '' -}}
+      {%- endif -%}
+      {%- endfor -%}
+      {{- failures | join(', ') -}}
+    verify_check: >-
+      {{ verify_probe_check }}{{ (': ' ~ verify_probe_failures)
+        if verify_probe_failures | length > 0 else '' }}
+    verify_ok: "{{ verify_probe_failures | length == 0 }}"

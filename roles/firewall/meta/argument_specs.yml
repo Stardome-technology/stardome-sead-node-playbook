@@ -1,0 +1,43 @@
+---
+argument_specs:
+  main:
+    short_description: Filter incoming traffic on the external interfaces
+    description:
+      - Lets only TCP 22, 80, 30080 and 31002 through on the interfaces that
+        O(firewall_external_interfaces) lists, for the host and for the ports
+        that containers publish, over IPv4 and IPv6.
+      - Builds the C(DOCKER-USER) and C(SEAD-INPUT) chains with a systemd unit,
+        C(sead-firewall.service), that loads them before Docker starts and
+        that Docker requires.
+      - Fails, naming the manager, when ufw, C(nftables.service) or
+        C(netfilter-persistent) is active.
+    options:
+      firewall_external_interfaces:
+        type: list
+        elements: str
+        required: true
+        description:
+          - The network interfaces whose incoming traffic the firewall
+            filters, such as C([ens3]).
+          - List every interface that reaches a network you don't control,
+            including a private network that other tenants share.
+      firewall_ipv6:
+        type: bool
+        default: true
+        description:
+          - Whether the firewall filters IPv6 too, with the same rules in
+            C(ip6tables).
+      firewall_port_30080_sources:
+        type: list
+        elements: str
+        default: []
+        description:
+          - The source ranges, IPv4 or IPv6 in CIDR notation, from which port
+            30080 answers. Empty lets every source reach it.
+      firewall_port_31002_sources:
+        type: list
+        elements: str
+        default: []
+        description:
+          - The source ranges, IPv4 or IPv6 in CIDR notation, from which port
+            31002 answers. Empty lets every source reach it.

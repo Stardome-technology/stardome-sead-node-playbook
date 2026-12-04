@@ -1,0 +1,20 @@
+---
+# The firewall role's scenario. Every other setting comes from
+# .config/molecule/config.yml. The inventory lists as external the interface
+# that the controller reaches the VM on, since the checks from outside the VM
+# arrive there. It reads the interface from the facts, because each Vagrant
+# provider names it differently.
+scenario:
+  name: firewall
+
+provisioner:
+  inventory:
+    group_vars:
+      all:
+        firewall_external_interfaces: >-
+          {{ ansible_facts.interfaces
+            | map('regex_replace', '-', '_')
+            | map('extract', ansible_facts)
+            | selectattr('ipv4', 'defined')
+            | selectattr('ipv4.address', 'eq', ansible_host)
+            | map(attribute='device') | list }}
