@@ -96,6 +96,89 @@ SEAD stack's clone on each host. The role reads no secrets. For its other
 variables, see
 [`roles/directories/meta/argument_specs.yml`](roles/directories/meta/argument_specs.yml).
 
+### `docker`
+
+Installs Docker Engine with the Compose and Buildx plugins from Docker's apt
+repository, and holds each package at an exact build, so that `apt upgrade`
+doesn't change it:
+
+- `docker-ce`, Docker Engine.
+- `docker-ce-cli`, the `docker` command.
+- `containerd.io`, the container runtime.
+- `docker-buildx-plugin`, which builds images.
+- `docker-compose-plugin`, which runs `docker compose`.
+
+The role also writes `/etc/docker/daemon.json`, which sets the `iptables`
+firewall backend. Docker's rules and the rules that you add to the
+`DOCKER-USER` chain then stay in iptables and ip6tables.
+
+The role requires no variables and reads no secrets. Each package's build is a
+variable, such as `docker_ce_version`. To install another build, set the
+variable in your inventory. The role installs the new build over the hold. For
+the variables and the builds that the role installs by default, see
+[`roles/docker/meta/argument_specs.yml`](roles/docker/meta/argument_specs.yml).
+
+After you change a build, check that the `FORWARD` chain still sends traffic to
+`DOCKER-USER`. The output of each of the following commands must hold
+`-A FORWARD -j DOCKER-USER`:
+
+```sh
+sudo iptables -S FORWARD
+sudo ip6tables -S FORWARD
+```
+
+#### Install Docker by hand
+
+To prepare a host without Ansible, run the following commands. Replace each
+`<build>` with the package's build from
+[`roles/docker/defaults/main.yml`](roles/docker/defaults/main.yml).
+
+Download Docker's apt key, and check its SHA-256:
+
+```sh
+sudo install -d -m 0755 /etc/apt/keyrings
+curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /tmp/docker.asc
+sum=1500c1f56fa9e26b9b8f42452a553675796ade0807cdce11975eb98170b3a570
+echo "$sum  /tmp/docker.asc" | sha256sum -c - &&
+  sudo install -m 0644 /tmp/docker.asc /etc/apt/keyrings/docker.asc
+```
+
+Add Docker's apt repository:
+
+```sh
+printf '%s\n' 'Types: deb' \
+  'URIs: https://download.docker.com/linux/ubuntu' \
+  'Suites: resolute' 'Components: stable' \
+  'Signed-By: /etc/apt/keyrings/docker.asc' \
+  | sudo tee /etc/apt/sources.list.d/docker.sources > /dev/null
+```
+
+Set the `iptables` firewall backend:
+
+```sh
+sudo install -d -m 0755 /etc/docker
+printf '{\n  "firewall-backend": "iptables"\n}\n' \
+  | sudo tee /etc/docker/daemon.json > /dev/null
+```
+
+Install the pinned builds, and hold them:
+
+```sh
+sudo apt-get update
+sudo apt-get install --no-install-recommends --allow-downgrades \
+  --allow-change-held-packages \
+  docker-ce=<build> docker-ce-cli=<build> containerd.io=<build> \
+  docker-buildx-plugin=<build> docker-compose-plugin=<build>
+sudo apt-mark hold docker-ce docker-ce-cli containerd.io \
+  docker-buildx-plugin docker-compose-plugin
+```
+
+If `daemon.json` changed after Docker started, restart Docker:
+
+```sh
+sudo systemctl restart docker
+```
+
 ## Variables
 
 Each role lists the variables that it reads in its `meta/argument_specs.yml`.
