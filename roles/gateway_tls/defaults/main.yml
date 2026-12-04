@@ -1,0 +1,38 @@
+---
+# How the gateway gets its TLS certificate: provided, the default, installs
+# the certificate and key you supply, and renewing them is your job;
+# acme_http01 has certbot issue and renew it over HTTP-01 on port 80.
+gateway_tls_mode: provided
+
+# Required: the node stack's directory on the host, the SEAD stack's clone.
+# The role installs the certificate and key in its secrets/ directory, which
+# the gateway mounts.
+# gateway_tls_stack_dir:
+
+# The group of the secrets directory, the certificate and the key: the group
+# the gateway's image runs as, 10001 as image-user.env in the SEAD gateway's
+# source sets it.
+gateway_tls_group: 10001
+
+# Required with provided: the certificate, in PEM, with its full chain.
+# gateway_tls_cert:
+
+# Required with provided, and a secret: the certificate's key, in PEM.
+# gateway_tls_key:
+
+# With provided, whether to replace a certificate and key already installed.
+gateway_tls_overwrite: false
+
+# Required with acme_http01: the node's domain, which must point at the host.
+# gateway_tls_domain:
+
+# With acme_http01, the email the ACME account registers with; empty
+# registers the account without one.
+gateway_tls_acme_email: ""
+
+# With acme_http01, the ACME server's directory URL.
+gateway_tls_acme_server: https://acme-v02.api.letsencrypt.org/directory
+
+# Whether tasks that handle the key hide their output. Set it to false only
+# as an extra variable for one troubleshooting run on your machine.
+gateway_tls_no_log: "{{ sead_node_no_log | default(true) }}"

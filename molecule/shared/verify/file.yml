@@ -1,0 +1,34 @@
+---
+# Checks on the instance that a file holds the expected content with the
+# expected owner, group and mode, and records the result as one check. Takes
+# verify_file, what the file is, verify_file_path, verify_file_content, the
+# content it must hold, verify_file_holds, what that content is,
+# verify_file_owner and verify_file_group, both numeric IDs, and
+# verify_file_mode, such as "0640". The file may hold a secret, so the task
+# that reads it prints nothing.
+- name: Read the file
+  ansible.builtin.slurp:
+    path: "{{ verify_file_path }}"
+  register: verify_file_read
+  failed_when: false
+  no_log: true
+
+- name: Read the file's owner and mode
+  ansible.builtin.stat:
+    path: "{{ verify_file_path }}"
+  register: verify_file_stat
+
+- name: Record the file check
+  ansible.builtin.include_tasks: record.yml
+  vars:
+    verify_check: >-
+      {{ verify_file }} {{ verify_file_path }} holds {{ verify_file_holds }},
+      owned {{ verify_file_owner }}:{{ verify_file_group }} with mode
+      {{ verify_file_mode }}
+    verify_ok: >-
+      {{ verify_file_stat.stat.isreg | default(false)
+        and verify_file_stat.stat.uid == verify_file_owner | int
+        and verify_file_stat.stat.gid == verify_file_group | int
+        and verify_file_stat.stat.mode == verify_file_mode
+        and (verify_file_read.content | default('') | b64decode | trim)
+          == (verify_file_content | trim) }}

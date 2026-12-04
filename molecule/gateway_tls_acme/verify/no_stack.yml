@@ -1,0 +1,43 @@
+---
+# Checks that, with no compose.yaml in the stack's directory, a renewal still
+# installs the renewed certificate, and the deploy hook warns that it skipped
+# the gateway's restart instead of failing.
+- name: Renew with no stack in the directory
+  block:
+    - name: Force a renewal
+      # No module runs certbot.
+      ansible.builtin.command:
+        argv: "{{ verify_gateway_tls_renew }}"
+      register: verify_gateway_tls_no_stack
+      changed_when: false
+
+    - name: Read the renewed certificate and the installed one
+      ansible.builtin.slurp:
+        path: "{{ item }}"
+      loop:
+        - "{{ verify_gateway_tls_live }}/fullchain.pem"
+        - "{{ verify_gateway_tls_secrets }}/server.crt"
+      register: verify_gateway_tls_no_stack_read
+
+    - name: Record the check without a stack
+      ansible.builtin.include_tasks: ../../shared/verify/record.yml
+      vars:
+        verify_check: >-
+          Without compose.yaml in the stack's directory, a renewal installs
+          the renewed certificate and warns that it skipped the gateway's
+          restart
+        verify_ok: >-
+          {{ verify_gateway_tls_no_stack_read.results[0].content
+            == verify_gateway_tls_no_stack_read.results[1].content
+            and (verify_gateway_tls_no_stack.stdout
+              ~ verify_gateway_tls_no_stack.stderr)
+              is search('skipped the gateway.s restart') }}
+  rescue:
+    - name: Record the failed renewal
+      ansible.builtin.include_tasks: ../../shared/verify/record.yml
+      vars:
+        verify_check: >-
+          Without compose.yaml in the stack's directory, a renewal installs
+          the renewed certificate and warns that it skipped the gateway's
+          restart
+        verify_ok: false

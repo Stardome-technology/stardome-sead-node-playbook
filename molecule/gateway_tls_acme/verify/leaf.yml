@@ -1,0 +1,15 @@
+---
+# Reads the leaf certificate certbot holds for the domain into
+# verify_gateway_tls_leaf, the first certificate in its full chain.
+- name: Read the full chain certbot holds
+  ansible.builtin.slurp:
+    path: "{{ verify_gateway_tls_live }}/fullchain.pem"
+  register: verify_gateway_tls_chain
+  failed_when: false
+
+- name: Keep its leaf certificate
+  ansible.builtin.set_fact:
+    verify_gateway_tls_leaf: >-
+      {{ verify_gateway_tls_chain.content | default('') | b64decode
+        | regex_search('-----BEGIN CERTIFICATE-----[^-]+-----END CERTIFICATE-----')
+        | default('no certificate', true) }}

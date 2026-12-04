@@ -1,0 +1,38 @@
+---
+# Starts the stand-in gateway from files/ in the stack's directory, as the
+# node stack runs, and checks that it serves the installed certificate.
+- name: Start the stand-in gateway
+  block:
+    - name: Copy the stand-in's files into the stack's directory
+      ansible.builtin.copy:
+        src: "files/{{ item }}"
+        dest: "{{ verify_gateway_tls_stack }}/{{ item }}"
+        owner: root
+        group: root
+        mode: "0644"
+      loop: [compose.yaml, nginx.conf]
+
+    - name: Start the stand-in
+      # No built-in module runs Docker Compose.
+      ansible.builtin.command:
+        argv: [docker, compose, up, --detach, --wait]
+        chdir: "{{ verify_gateway_tls_stack }}"
+      changed_when: false
+
+    - name: Read the certificate certbot holds
+      ansible.builtin.include_tasks: leaf.yml
+
+    - name: Read the certificate the stand-in serves
+      ansible.builtin.include_tasks: stand_in.yml
+
+    - name: Record the serving check
+      ansible.builtin.include_tasks: ../../shared/verify/record.yml
+      vars:
+        verify_check: The stand-in gateway serves the installed certificate
+        verify_ok: "{{ verify_gateway_tls_served == verify_gateway_tls_leaf }}"
+  rescue:
+    - name: Record the failed start
+      ansible.builtin.include_tasks: ../../shared/verify/record.yml
+      vars:
+        verify_check: The stand-in gateway serves the installed certificate
+        verify_ok: false

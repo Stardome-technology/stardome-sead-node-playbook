@@ -1,0 +1,23 @@
+#!/bin/sh
+# {{ ansible_managed }}
+# certbot runs this hook after it renews a certificate. For the gateway's
+# certificate, it installs the renewed files in the node stack's secrets
+# directory and restarts the stack's gateway service, which loads its
+# certificate only when it starts.
+set -eu
+
+[ "${RENEWED_LINEAGE:-}" = '/etc/letsencrypt/live/{{ gateway_tls_domain }}' ] || exit 0
+
+stack='{{ gateway_tls_stack_dir }}'
+# install takes only a group name, and the gateway's group may have none on
+# the host, so chown sets the numeric group.
+install -o root -g root -m 0640 "$RENEWED_LINEAGE/fullchain.pem" "$stack/secrets/server.crt"
+install -o root -g root -m 0640 "$RENEWED_LINEAGE/privkey.pem" "$stack/secrets/server.key"
+chown 'root:{{ gateway_tls_group }}' "$stack/secrets/server.crt" "$stack/secrets/server.key"
+
+if [ -f "$stack/compose.yaml" ]; then
+  cd "$stack"
+  docker compose restart gateway
+else
+  echo "gateway-tls: no compose.yaml in $stack, so it skipped the gateway's restart; restart the gateway to serve the renewed certificate" >&2
+fi

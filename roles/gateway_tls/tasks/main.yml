@@ -1,0 +1,37 @@
+---
+# The stack's directory is its clone, which the role never creates: a missing
+# one most likely means a wrong path in the inventory.
+- name: Read the stack's directory
+  ansible.builtin.stat:
+    path: "{{ gateway_tls_stack_dir }}"
+  register: __gateway_tls_stack
+
+- name: Check that the stack's directory exists
+  ansible.builtin.assert:
+    that: __gateway_tls_stack.stat.isdir | default(false)
+    fail_msg: >-
+      gateway_tls_stack_dir {{ gateway_tls_stack_dir }} isn't a directory on
+      the host: set it to the path of the SEAD stack's clone.
+    quiet: true
+
+- name: Create the secrets directory the gateway mounts
+  ansible.builtin.file:
+    path: "{{ gateway_tls_stack_dir }}/secrets"
+    state: directory
+    owner: root
+    group: "{{ gateway_tls_group }}"
+    mode: "0750"
+
+- name: Install the certificate and key in the chosen mode
+  ansible.builtin.include_tasks: "{{ gateway_tls_mode }}.yml"
+
+# Each mode leaves an existing file's content alone or replaces it, but the
+# owner and mode always hold.
+- name: Set the certificate's and the key's owner and mode
+  ansible.builtin.file:
+    path: "{{ gateway_tls_stack_dir }}/secrets/{{ item }}"
+    state: file
+    owner: root
+    group: "{{ gateway_tls_group }}"
+    mode: "0640"
+  loop: [server.crt, server.key]

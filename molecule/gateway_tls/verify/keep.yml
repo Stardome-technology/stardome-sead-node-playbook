@@ -1,0 +1,34 @@
+---
+# Checks that a run with the second pair and no overwrite flag leaves the
+# first pair, which converge installed, in place.
+- name: Run the role with the second pair and no overwrite flag
+  block:
+    - name: Run the role with the second pair
+      ansible.builtin.include_role:
+        name: gateway_tls
+      vars:
+        gateway_tls_cert: >-
+          {{ lookup('ansible.builtin.file',
+            verify_gateway_tls_files ~ '/second.crt') }}
+        gateway_tls_key: >-
+          {{ lookup('ansible.builtin.file',
+            verify_gateway_tls_files ~ '/second.key') }}
+
+    - name: Read the installed pair
+      ansible.builtin.include_tasks: pair.yml
+
+    - name: Record the check that the pair stays
+      ansible.builtin.include_tasks: ../../shared/verify/record.yml
+      vars:
+        verify_check: >-
+          Without the overwrite flag, a run with another pair leaves the
+          installed certificate and key unchanged
+        verify_ok: "{{ verify_gateway_tls_installed == 'first' }}"
+  rescue:
+    - name: Record the failed run
+      ansible.builtin.include_tasks: ../../shared/verify/record.yml
+      vars:
+        verify_check: >-
+          Without the overwrite flag, a run with another pair leaves the
+          installed certificate and key unchanged
+        verify_ok: false

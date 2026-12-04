@@ -1,0 +1,47 @@
+---
+# Checks that a run of the role puts back the certificate and key certbot
+# holds when the stack's copies are gone, as after a fresh clone of the
+# stack, without waiting for a renewal.
+- name: Run the role with the stack's copies gone
+  block:
+    - name: Remove the stack's certificate and key
+      ansible.builtin.file:
+        path: "{{ verify_gateway_tls_secrets }}/{{ item }}"
+        state: absent
+      loop: [server.crt, server.key]
+
+    - name: Run the role
+      ansible.builtin.include_role:
+        name: gateway_tls
+
+    - name: Read the certificate and key certbot holds, and the stack's
+      ansible.builtin.slurp:
+        path: "{{ item }}"
+      loop:
+        - "{{ verify_gateway_tls_live }}/fullchain.pem"
+        - "{{ verify_gateway_tls_secrets }}/server.crt"
+        - "{{ verify_gateway_tls_live }}/privkey.pem"
+        - "{{ verify_gateway_tls_secrets }}/server.key"
+      register: verify_gateway_tls_reinstall
+      no_log: true
+
+    - name: Record the reinstall check
+      ansible.builtin.include_tasks: ../../shared/verify/record.yml
+      vars:
+        verify_check: >-
+          With the stack's certificate and key gone, a run of the role puts
+          back the ones certbot holds
+        verify_gateway_tls_read: >-
+          {{ verify_gateway_tls_reinstall.results
+            | map(attribute='content') | list }}
+        verify_ok: >-
+          {{ verify_gateway_tls_read[0] == verify_gateway_tls_read[1]
+            and verify_gateway_tls_read[2] == verify_gateway_tls_read[3] }}
+  rescue:
+    - name: Record the failed run
+      ansible.builtin.include_tasks: ../../shared/verify/record.yml
+      vars:
+        verify_check: >-
+          With the stack's certificate and key gone, a run of the role puts
+          back the ones certbot holds
+        verify_ok: false

@@ -1,0 +1,54 @@
+---
+# Checks that the files in the stack's secrets directory are the certificate
+# and key certbot holds for the domain, issued by Pebble, owned root:10001
+# with mode 0640.
+- name: Read the certificate and key certbot holds
+  ansible.builtin.slurp:
+    path: "{{ verify_gateway_tls_live }}/{{ item }}"
+  loop: [fullchain.pem, privkey.pem]
+  register: verify_gateway_tls_live_read
+  failed_when: false
+  no_log: true
+
+- name: Read the issuer of the certificate certbot holds
+  # No built-in module reads a certificate's fields.
+  ansible.builtin.command:
+    argv:
+      - openssl
+      - x509
+      - -noout
+      - -issuer
+      - -in
+      - "{{ verify_gateway_tls_live }}/fullchain.pem"
+  register: verify_gateway_tls_issuer
+  changed_when: false
+  failed_when: false
+
+- name: The installed certificate is the one Pebble issued
+  ansible.builtin.include_tasks: ../../shared/verify/file.yml
+  vars:
+    verify_file: The certificate
+    verify_file_path: "{{ verify_gateway_tls_secrets }}/server.crt"
+    # An empty expected content fails the check when Pebble issued nothing.
+    verify_file_content: >-
+      {{ (verify_gateway_tls_live_read.results[0].content | default('')
+        | b64decode)
+        if verify_gateway_tls_issuer.stdout is search('Pebble')
+        else 'not issued by Pebble' }}
+    verify_file_holds: the certificate Pebble issued
+    verify_file_owner: 0
+    verify_file_group: 10001
+    verify_file_mode: "0640"
+
+- name: The installed key is the one certbot holds
+  ansible.builtin.include_tasks: ../../shared/verify/file.yml
+  vars:
+    verify_file: The key
+    verify_file_path: "{{ verify_gateway_tls_secrets }}/server.key"
+    verify_file_content: >-
+      {{ verify_gateway_tls_live_read.results[1].content | default('')
+        | b64decode or 'no key' }}
+    verify_file_holds: the key certbot holds for the certificate
+    verify_file_owner: 0
+    verify_file_group: 10001
+    verify_file_mode: "0640"

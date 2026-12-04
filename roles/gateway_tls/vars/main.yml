@@ -1,0 +1,4 @@
+---
+# The deploy hook that installs each certificate certbot issues or renews,
+# in the directory of hooks certbot runs after every renewal.
+__gateway_tls_deploy_hook: /etc/letsencrypt/renewal-hooks/deploy/gateway-tls.sh

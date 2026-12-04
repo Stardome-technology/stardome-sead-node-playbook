@@ -1,0 +1,39 @@
+---
+# Checks that a run with gateway_tls_group set to another group gives both
+# files to that group, keeping root as owner and mode 0640.
+- name: Run the role with another group
+  block:
+    - name: Run the role with group 10002
+      ansible.builtin.include_role:
+        name: gateway_tls
+      vars:
+        gateway_tls_group: 10002
+
+    - name: Read the installed files' owners and modes
+      ansible.builtin.stat:
+        path: "{{ verify_gateway_tls_secrets }}/{{ item }}"
+      loop: [server.crt, server.key]
+      register: verify_gateway_tls_group_stat
+
+    - name: Record the group check
+      ansible.builtin.include_tasks: ../../shared/verify/record.yml
+      vars:
+        verify_check: >-
+          With gateway_tls_group set to 10002, the certificate and key are
+          owned 0:10002 with mode 0640
+        verify_ok: >-
+          {{ verify_gateway_tls_group_stat.results
+            | map(attribute='stat')
+            | selectattr('isreg', 'defined')
+            | selectattr('uid', 'equalto', 0)
+            | selectattr('gid', 'equalto', 10002)
+            | selectattr('mode', 'equalto', '0640')
+            | list | length == 2 }}
+  rescue:
+    - name: Record the failed run
+      ansible.builtin.include_tasks: ../../shared/verify/record.yml
+      vars:
+        verify_check: >-
+          With gateway_tls_group set to 10002, the certificate and key are
+          owned 0:10002 with mode 0640
+        verify_ok: false

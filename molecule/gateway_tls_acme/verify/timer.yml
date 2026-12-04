@@ -1,0 +1,23 @@
+---
+# Checks that systemd starts certbot's renewal on its timer, now and after a
+# reboot.
+- name: Read certbot.timer's state
+  # No module reads a timer's state without changing it in check mode.
+  ansible.builtin.command:
+    argv:
+      - systemctl
+      - show
+      - certbot.timer
+      - --property=ActiveState
+      - --property=UnitFileState
+  register: verify_gateway_tls_timer
+  changed_when: false
+  failed_when: false
+
+- name: Record the timer check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_check: certbot.timer is enabled and active
+    verify_ok: >-
+      {{ 'ActiveState=active' in verify_gateway_tls_timer.stdout_lines
+        and 'UnitFileState=enabled' in verify_gateway_tls_timer.stdout_lines }}

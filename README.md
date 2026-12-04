@@ -310,6 +310,55 @@ If `daemon.json` changed after Docker started, restart Docker:
 sudo systemctl restart docker
 ```
 
+### `gateway_tls`
+
+Installs the SEAD gateway's TLS certificate and key as `server.crt` and
+`server.key` in the `secrets/` directory of the SEAD stack's clone, which the
+gateway mounts. The role creates `secrets/` with mode `0750` and installs both
+files with mode `0640`. Root owns all three, and their group is `10001`, the
+group that the gateway's image runs as. To use another group, set
+`gateway_tls_group`.
+
+`gateway_tls_mode` sets where the certificate comes from:
+
+- `provided`, the default: the role installs the certificate and key that you
+  supply, and you renew them. If the host already has a certificate or a key,
+  the role doesn't change its content. To replace both, set
+  `gateway_tls_overwrite` to `true` for one run.
+- `acme_http01`: the role installs certbot from Ubuntu's archive, and certbot
+  gets the certificate over HTTP-01 from the certificate authority (CA) that
+  `gateway_tls_acme_server` names. certbot's systemd timer then renews it.
+  After each renewal, a deploy hook installs the new files and restarts the
+  stack's `gateway` service, because the gateway loads its certificate only
+  when it starts. If the stack's directory has no `compose.yaml`, the hook
+  skips the restart and logs a warning.
+
+With `acme_http01`, the node's domain must point at the host, and port 80 must
+stay open to the internet, because certbot uses it for each renewal.
+
+You must set the following variables:
+
+- `gateway_tls_stack_dir`, the path of the SEAD stack's clone on each host.
+- With `provided`, `gateway_tls_cert`, the certificate in PEM with its full
+  chain, and `gateway_tls_key`, its key. The key is a secret: read it from your
+  password manager, as [Private inventory](#private-inventory) shows.
+- With `acme_http01`, `gateway_tls_domain`, the node's domain.
+
+For the other variables, such as the email of the ACME account, see
+[`roles/gateway_tls/meta/argument_specs.yml`](roles/gateway_tls/meta/argument_specs.yml).
+
+#### Move certbot to its snap
+
+The role installs certbot 4.0.0 from Ubuntu's archive. That version doesn't
+support ACME Renewal Information (ARI), which lets a CA ask clients to renew
+early. Install certbot from its snap instead if one of the following happens:
+
+- A change at the CA breaks certbot 4.0.0, and Ubuntu doesn't release an
+  update.
+- The CA revokes certificates in bulk, and hosts keep serving revoked
+  certificates because certbot can't learn about the revocation through ARI.
+- You need the `tlsserver` or `shortlived` certificate profile.
+
 ## Variables
 
 Each role lists the variables that it reads in its `meta/argument_specs.yml`.

@@ -1,0 +1,14 @@
+---
+# Checks that certbot 4.0.0 is installed from Ubuntu's archive.
+- name: Read the installed packages
+  ansible.builtin.package_facts:
+
+- name: Record the certbot check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_check: certbot 4.0.0 is installed from Ubuntu's archive
+    verify_ok: >-
+      {{ ansible_facts.packages.certbot | default([])
+        | selectattr('version', 'match', '4\.0\.0-')
+        | selectattr('source', 'equalto', 'apt')
+        | list | length == 1 }}

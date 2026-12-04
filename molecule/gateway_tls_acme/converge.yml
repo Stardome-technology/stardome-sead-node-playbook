@@ -1,0 +1,178 @@
+---
+# Starts Pebble, a local ACME server, on the VM, then runs the docker role,
+# which the stand-in gateway in verify.yml needs, and the role. Pebble checks
+# the HTTP-01 challenge on port 80 of gateway.sead.test, which /etc/hosts
+# points at the VM, and its root CA joins the VM's trust store, so certbot
+# trusts its API as it trusts Let's Encrypt's.
+- name: Start the test's ACME server
+  hosts: all
+  gather_facts: true
+  gather_subset: [min]
+  become: true
+  vars:
+    # Pebble's release, pinned by hand. Its release has no checksums file, so
+    # each SHA-256 is the one GitHub records for the asset. Its TLS files come
+    # from the same tag; the localhost certificate expires on 2027-10-03.
+    converge_pebble_version: v2.10.3
+    converge_pebble_arch: >-
+      {{ {'x86_64': 'amd64', 'aarch64': 'arm64'}[ansible_facts.architecture] }}
+    converge_pebble_sha256:
+      amd64: 7e33cf3e426b67e9e647c44e8cc91683caa8ab331f7a99e5e27fcee291c4c7e2
+      arm64: 1dc8fa9b1dd68529eb62fe685d3a40d5929cea8a17fefbff0940aed0901a1a47
+    converge_pebble_files:
+      - src: test/certs/pebble.minica.pem
+        dest: minica.pem
+        sha256: 0c502e52627ff7de972c7e9e065640103b4589b4e2d23d3fcf21bef1e3c8c67c
+      - src: test/certs/localhost/cert.pem
+        dest: cert.pem
+        sha256: c87fb918d9bac8db11aa54493b5f0cf6e0725a3fe73f617d1c64737e1ab4caf9
+      - src: test/certs/localhost/key.pem
+        dest: key.pem
+        sha256: 0977979255b0e0721c17335c056b627f66a43cf56e5a52f3cda81fb111ecf00e
+  handlers:
+    - name: Update the trust store
+      # No module rebuilds the trust store.
+      ansible.builtin.command:
+        argv: [update-ca-certificates]
+      changed_when: true
+
+    - name: Restart Pebble
+      ansible.builtin.systemd_service:
+        name: pebble
+        state: restarted
+  tasks:
+    - name: Create Pebble's directory
+      ansible.builtin.file:
+        path: /opt/pebble
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Download Pebble
+      ansible.builtin.get_url:
+        url: >-
+          https://github.com/letsencrypt/pebble/releases/download/{{
+          converge_pebble_version }}/pebble-linux-{{ converge_pebble_arch }}.tar.gz
+        dest: /opt/pebble/pebble.tar.gz
+        checksum: sha256:{{ converge_pebble_sha256[converge_pebble_arch] }}
+        mode: "0644"
+
+    - name: Unpack Pebble
+      ansible.builtin.unarchive:
+        src: /opt/pebble/pebble.tar.gz
+        dest: /opt/pebble
+        remote_src: true
+        creates: >-
+          /opt/pebble/pebble-linux-{{ converge_pebble_arch }}/linux/{{
+          converge_pebble_arch }}/pebble
+      notify: Restart Pebble
+
+    # The release's archive holds the binary without its execute bit.
+    - name: Make Pebble executable
+      ansible.builtin.file:
+        path: >-
+          /opt/pebble/pebble-linux-{{ converge_pebble_arch }}/linux/{{
+          converge_pebble_arch }}/pebble
+        owner: root
+        group: root
+        mode: "0755"
+      notify: Restart Pebble
+
+    - name: Download Pebble's TLS files
+      ansible.builtin.get_url:
+        url: >-
+          https://raw.githubusercontent.com/letsencrypt/pebble/{{
+          converge_pebble_version }}/{{ item.src }}
+        dest: /opt/pebble/{{ item.dest }}
+        checksum: sha256:{{ item.sha256 }}
+        mode: "0644"
+      loop: "{{ converge_pebble_files }}"
+      loop_control:
+        label: "{{ item.dest }}"
+      notify: Restart Pebble
+
+    - name: Configure Pebble to check challenges on port 80
+      ansible.builtin.copy:
+        dest: /opt/pebble/pebble-config.json
+        content: |
+          {
+            "pebble": {
+              "listenAddress": "127.0.0.1:14000",
+              "managementListenAddress": "127.0.0.1:15000",
+              "certificate": "/opt/pebble/cert.pem",
+              "privateKey": "/opt/pebble/key.pem",
+              "httpPort": 80,
+              "tlsPort": 443,
+              "ocspResponderURL": "",
+              "externalAccountBindingRequired": false
+            }
+          }
+        mode: "0644"
+      notify: Restart Pebble
+
+    - name: Run Pebble as a service
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/pebble.service
+        content: |
+          [Unit]
+          Description=Pebble, the test's ACME server
+
+          [Service]
+          # Accept every nonce and skip the random waits, so runs are
+          # deterministic and fast.
+          Environment=PEBBLE_WFE_NONCEREJECT=0 PEBBLE_VA_NOSLEEP=1
+          ExecStart=/opt/pebble/pebble-linux-{{ converge_pebble_arch }}/linux/{{
+          converge_pebble_arch }}/pebble -config /opt/pebble/pebble-config.json
+
+          [Install]
+          WantedBy=multi-user.target
+        mode: "0644"
+      notify: Restart Pebble
+
+    - name: Start Pebble
+      ansible.builtin.systemd_service:
+        name: pebble
+        state: started
+        enabled: true
+        daemon_reload: true
+
+    - name: Trust Pebble's root CA
+      ansible.builtin.copy:
+        src: /opt/pebble/minica.pem
+        dest: /usr/local/share/ca-certificates/pebble-minica.crt
+        remote_src: true
+        mode: "0644"
+      notify: Update the trust store
+
+    - name: Point the test domain at the VM
+      ansible.builtin.lineinfile:
+        path: /etc/hosts
+        line: 127.0.0.1 gateway.sead.test
+
+  post_tasks:
+    - name: Wait for Pebble's API
+      ansible.builtin.wait_for:
+        port: 14000
+        timeout: 30
+
+- name: Stand in for the SEAD stack's clone
+  hosts: all
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Create the stack's directory, as its clone would
+      ansible.builtin.file:
+        path: /opt/stardome-sead
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+- name: Converge
+  hosts: all
+  gather_facts: false
+  become: true
+  roles:
+    - role: docker
+    - role: gateway_tls

@@ -1,0 +1,22 @@
+---
+# The gateway_tls role's scenario for the provided mode, the default. Every
+# other setting comes from .config/molecule/config.yml. The inventory sets the
+# variables the mode requires, as an integrator's inventory would, from the
+# fake pairs in files/. It passes the key without register_secret, so the
+# secret check in verify.yml tests the role's no_log alone.
+scenario:
+  name: gateway_tls
+
+provisioner:
+  inventory:
+    group_vars:
+      all:
+        gateway_tls_stack_dir: /opt/stardome-sead
+        gateway_tls_cert: >-
+          {{ lookup('ansible.builtin.file',
+            lookup('ansible.builtin.env', 'MOLECULE_SCENARIO_DIRECTORY')
+            ~ '/files/first.crt') }}
+        gateway_tls_key: >-
+          {{ lookup('ansible.builtin.file',
+            lookup('ansible.builtin.env', 'MOLECULE_SCENARIO_DIRECTORY')
+            ~ '/files/first.key') }}

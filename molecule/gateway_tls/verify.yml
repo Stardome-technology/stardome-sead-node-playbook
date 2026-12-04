@@ -1,0 +1,73 @@
+---
+# Runs each check and records its result, then asserts every result at the
+# end, so one run reports each failed check with its own message instead of
+# stopping at the first. The checks after the first three run the role again
+# with other inputs, so they run in this order. It runs as root, since only
+# root can read the key.
+- name: Verify
+  hosts: all
+  gather_facts: false
+  become: true
+  vars:
+    verify_gateway_tls_secrets: /opt/stardome-sead/secrets
+    verify_gateway_tls_files: >-
+      {{ lookup('ansible.builtin.env', 'MOLECULE_SCENARIO_DIRECTORY') }}/files
+  tasks:
+    - name: The secrets directory is root's and the gateway group's, mode 0750
+      ansible.builtin.include_tasks: ../shared/verify/directory.yml
+      vars:
+        verify_directory: The secrets directory
+        verify_directory_path: "{{ verify_gateway_tls_secrets }}"
+        verify_directory_owner: 0
+        verify_directory_group: 10001
+        verify_directory_mode: "0750"
+
+    - name: The installed certificate is the operator's, mode 0640
+      ansible.builtin.include_tasks: ../shared/verify/file.yml
+      vars:
+        verify_file: The certificate
+        verify_file_path: "{{ verify_gateway_tls_secrets }}/server.crt"
+        verify_file_content: >-
+          {{ lookup('ansible.builtin.file',
+            verify_gateway_tls_files ~ '/first.crt') }}
+        verify_file_holds: the operator's certificate
+        verify_file_owner: 0
+        verify_file_group: 10001
+        verify_file_mode: "0640"
+
+    - name: The installed key is the operator's, mode 0640
+      ansible.builtin.include_tasks: ../shared/verify/file.yml
+      vars:
+        verify_file: The key
+        verify_file_path: "{{ verify_gateway_tls_secrets }}/server.key"
+        verify_file_content: >-
+          {{ lookup('ansible.builtin.file',
+            verify_gateway_tls_files ~ '/first.key') }}
+        verify_file_holds: the operator's key
+        verify_file_owner: 0
+        verify_file_group: 10001
+        verify_file_mode: "0640"
+
+    - name: A stack directory that doesn't exist fails the role, naming it
+      ansible.builtin.include_tasks: verify/missing.yml
+
+    - name: Without the overwrite flag, another pair leaves both files unchanged
+      ansible.builtin.include_tasks: verify/keep.yml
+
+    - name: With the overwrite flag, another pair replaces both files
+      ansible.builtin.include_tasks: verify/replace.yml
+
+    - name: With another group set, both files are owned by that group
+      ansible.builtin.include_tasks: verify/group.yml
+
+    - name: A verbose run whose key task fails never prints the key
+      ansible.builtin.include_tasks: verify/secret.yml
+
+    - name: Every check holds
+      ansible.builtin.assert:
+        that: item.ok
+        fail_msg: "Failed: {{ item.check }}"
+        quiet: true
+      loop: "{{ verify_results }}"
+      loop_control:
+        label: "{{ item.check }}"
