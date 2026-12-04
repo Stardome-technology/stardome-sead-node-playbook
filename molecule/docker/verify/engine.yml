@@ -1,0 +1,24 @@
+---
+# Checks that the Docker daemon answers and reports Docker Engine 28.3.3 or
+# later, the oldest release the SEAD stack supports.
+- name: Read the Docker Engine version
+  # No module in ansible-core reads Docker's version, so the docker CLI reads
+  # it.
+  ansible.builtin.command:
+    argv: [docker, version, --format, json]
+  register: verify_docker_version
+  changed_when: false
+  failed_when: false
+
+- name: Record the engine check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_docker_server: >-
+      {{ (verify_docker_version.stdout | default('', true)
+        | from_json if verify_docker_version.stdout | default('') | length > 0
+        else {}).Server | default({}, true) }}
+    verify_check: Docker Engine 28.3.3 or later runs and answers
+    verify_ok: >-
+      {{ verify_docker_version.rc | default(1) == 0
+        and verify_docker_server.Version | default('0')
+          is version('28.3.3', '>=') }}

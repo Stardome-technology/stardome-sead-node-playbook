@@ -1,0 +1,15 @@
+---
+# Checks that each of the five Docker packages is installed at the build the
+# role pins.
+- name: Read the Docker packages
+  ansible.builtin.include_tasks: packages.yml
+
+- name: Record the pin check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_check: >-
+      docker-ce, docker-ce-cli, containerd.io, docker-buildx-plugin and
+      docker-compose-plugin are installed at the builds the role pins
+    verify_ok: >-
+      {{ verify_docker_builds.values() | select | list | length == 5
+        and verify_docker_installed == verify_docker_builds }}

@@ -1,0 +1,6 @@
+---
+# The docker role's scenario. Every other setting comes from
+# .config/molecule/config.yml. The role requires no variable, so the inventory
+# sets none.
+scenario:
+  name: docker

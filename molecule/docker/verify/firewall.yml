@@ -1,0 +1,34 @@
+---
+# Checks that daemon.json sets the iptables firewall backend and that the
+# running daemon uses it, so a change of Docker's default can't switch it.
+- name: Read the daemon's firewall backend
+  # No module in ansible-core reads docker info, so the docker CLI reads it.
+  ansible.builtin.command:
+    argv: [docker, info, --format, json]
+  register: verify_docker_info
+  changed_when: false
+  failed_when: false
+
+- name: Read daemon.json
+  ansible.builtin.slurp:
+    src: /etc/docker/daemon.json
+  register: verify_docker_daemon_json
+  failed_when: false
+
+- name: Record the firewall backend check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_docker_backend: >-
+      {{ ((verify_docker_info.stdout | default('', true) | from_json)
+        if verify_docker_info.rc | default(1) == 0 else {})
+        .FirewallBackend.Driver | default('') }}
+    verify_docker_configured: >-
+      {{ ((verify_docker_daemon_json.content | b64decode | from_json)
+        if verify_docker_daemon_json.content is defined else {})
+        ['firewall-backend'] | default('') }}
+    verify_check: >-
+      daemon.json sets the iptables firewall backend, and the Docker daemon
+      runs with it
+    verify_ok: >-
+      {{ verify_docker_configured == 'iptables'
+        and verify_docker_backend == 'iptables' }}

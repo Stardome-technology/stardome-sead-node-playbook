@@ -1,0 +1,46 @@
+---
+# Checks that the role installs other exact builds over the hold, as a version
+# bump in an inventory does, and that the packages stay on hold. It moves each
+# package to the build before the one the role pins, so it runs last.
+- name: Re-pin the five Docker packages
+  vars:
+    verify_docker_repin:
+      docker-ce: 5:29.10.0-1~ubuntu.26.04~resolute
+      docker-ce-cli: 5:29.10.0-1~ubuntu.26.04~resolute
+      containerd.io: 2.4.2-3~ubuntu.26.04~resolute
+      docker-buildx-plugin: 0.39.0-1~ubuntu.26.04~resolute
+      docker-compose-plugin: 5.8.0-1~ubuntu.26.04~resolute
+  block:
+    - name: Run the role with the other builds
+      ansible.builtin.include_role:
+        name: docker
+      vars:
+        docker_ce_version: "{{ verify_docker_repin['docker-ce'] }}"
+        docker_ce_cli_version: "{{ verify_docker_repin['docker-ce-cli'] }}"
+        docker_containerd_version: "{{ verify_docker_repin['containerd.io'] }}"
+        docker_buildx_plugin_version: >-
+          {{ verify_docker_repin['docker-buildx-plugin'] }}
+        docker_compose_plugin_version: >-
+          {{ verify_docker_repin['docker-compose-plugin'] }}
+
+    - name: Read the Docker packages
+      ansible.builtin.include_tasks: packages.yml
+
+    - name: Record the re-pin check
+      ansible.builtin.include_tasks: ../../shared/verify/record.yml
+      vars:
+        verify_check: >-
+          A re-pin to other builds installs them over the hold, and they stay
+          on hold
+        verify_ok: >-
+          {{ verify_docker_installed == verify_docker_repin
+            and verify_docker_held | sort
+              == verify_docker_repin.keys() | sort }}
+  rescue:
+    - name: Record the failed re-pin
+      ansible.builtin.include_tasks: ../../shared/verify/record.yml
+      vars:
+        verify_check: >-
+          A re-pin to other builds installs them over the hold, and they stay
+          on hold
+        verify_ok: false

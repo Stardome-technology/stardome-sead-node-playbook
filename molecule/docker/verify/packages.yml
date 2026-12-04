@@ -1,0 +1,36 @@
+---
+# Reads the installed build of each of the five Docker packages into
+# verify_docker_installed, a mapping from package to build, empty for a package
+# that isn't installed, and the packages on hold into verify_docker_held.
+- name: Read the installed packages
+  ansible.builtin.package_facts:
+    manager: apt
+
+- name: Read which Docker packages are on hold
+  # No module reads dpkg's selections, so dpkg-query reads the wanted state.
+  ansible.builtin.command:
+    argv:
+      - dpkg-query
+      - --show
+      - --showformat=${Package} ${db:Status-Want}\n
+      - docker-ce
+      - docker-ce-cli
+      - containerd.io
+      - docker-buildx-plugin
+      - docker-compose-plugin
+  register: verify_docker_selections
+  changed_when: false
+  failed_when: false
+
+- name: Record the installed builds and the holds
+  ansible.builtin.set_fact:
+    verify_docker_installed: >-
+      {{ dict(verify_docker_builds.keys()
+        | zip(verify_docker_builds.keys()
+          | map('extract', ansible_facts.packages | default({}))
+          | map('default', [{}]) | map('first')
+          | map(attribute='version', default=''))) }}
+    verify_docker_held: >-
+      {{ verify_docker_selections.stdout_lines
+        | select('match', '^\S+ hold$')
+        | map('split', ' ') | map('first') | list }}

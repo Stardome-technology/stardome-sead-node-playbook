@@ -1,0 +1,59 @@
+---
+# Runs each check and records its result, then asserts every result at the
+# end, so one run reports each failed check with its own message instead of
+# stopping at the first. The re-pin check runs last, since it changes the
+# installed builds. It runs as root, since only root can read the firewall
+# rules and talk to the Docker daemon.
+- name: Verify
+  hosts: all
+  gather_facts: false
+  become: true
+  vars:
+    # The builds the role pins, read from its defaults on the controller, so
+    # that a version bump changes what this playbook expects. Before the role
+    # has defaults, every build is empty and the pin checks fail.
+    verify_docker_pins: >-
+      {{ lookup('ansible.builtin.file',
+        lookup('ansible.builtin.env', 'MOLECULE_PROJECT_DIRECTORY')
+        ~ '/roles/docker/defaults/main.yml', errors='ignore')
+        | default('', true) | from_yaml | default({}, true) }}
+    verify_docker_builds:
+      docker-ce: "{{ verify_docker_pins.docker_ce_version | default('') }}"
+      docker-ce-cli: >-
+        {{ verify_docker_pins.docker_ce_cli_version | default('') }}
+      containerd.io: >-
+        {{ verify_docker_pins.docker_containerd_version | default('') }}
+      docker-buildx-plugin: >-
+        {{ verify_docker_pins.docker_buildx_plugin_version | default('') }}
+      docker-compose-plugin: >-
+        {{ verify_docker_pins.docker_compose_plugin_version | default('') }}
+  tasks:
+    - name: Docker Engine 28.3.3 or later runs
+      ansible.builtin.include_tasks: verify/engine.yml
+
+    - name: The five Docker packages are installed at the builds the role pins
+      ansible.builtin.include_tasks: verify/pinned.yml
+
+    - name: The five Docker packages are on hold
+      ansible.builtin.include_tasks: verify/held.yml
+
+    - name: The installed docker-ce comes from Docker's apt repository
+      ansible.builtin.include_tasks: verify/source.yml
+
+    - name: The Docker daemon runs with the iptables firewall backend
+      ansible.builtin.include_tasks: verify/firewall.yml
+
+    - name: FORWARD jumps to DOCKER-USER in iptables and ip6tables
+      ansible.builtin.include_tasks: verify/forward.yml
+
+    - name: A re-pin to other builds installs them over the hold
+      ansible.builtin.include_tasks: verify/repin.yml
+
+    - name: Every check holds
+      ansible.builtin.assert:
+        that: item.ok
+        fail_msg: "Failed: {{ item.check }}"
+        quiet: true
+      loop: "{{ verify_results }}"
+      loop_control:
+        label: "{{ item.check }}"
