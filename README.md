@@ -108,11 +108,11 @@ container publishes another port:
   IPv6 connections that Docker's userland proxy takes for a container on an
   IPv4-only network.
 
-Both chains allow established connections, ICMP and ICMPv6, and DHCPv6 replies
-from link-local addresses. The rules are in `/etc/sead-firewall/rules.v4` and
-`/etc/sead-firewall/rules.v6`. The `sead-firewall` systemd unit loads them
-before Docker starts. Docker requires the unit, so Docker doesn't start if the
-rules fail to load.
+Both chains allow established connections. `SEAD-INPUT` also allows ICMP,
+ICMPv6, and DHCPv6 replies from link-local addresses. The rules are in
+`/etc/sead-firewall/rules.v4` and `/etc/sead-firewall/rules.v6`. The
+`sead-firewall` systemd unit loads them before Docker starts. Docker requires
+the unit, so Docker doesn't start if the rules fail to load.
 
 You must set `firewall_external_interfaces`, the list of interfaces to filter,
 such as `[ens3]`. The role doesn't guess them, and it doesn't filter any
@@ -175,13 +175,14 @@ COMMIT
 RULES
 ```
 
-Write the IPv6 rules, which are the same except for ICMPv6 and DHCPv6:
+Write the IPv6 rules, which are the same except that each interface allows
+ICMPv6 instead of ICMP, and DHCPv6 replies:
 
 ```sh
-dhcpv6='-A SEAD-INPUT -i ens3 -p udp -s fe80::/10 --dport 546 -j RETURN'
-sed -e 's/-p icmp -j RETURN/-p ipv6-icmp -j RETURN/' \
-  -e "/-p ipv6-icmp/a $dhcpv6" /etc/sead-firewall/rules.v4 \
-  | sudo tee /etc/sead-firewall/rules.v6 > /dev/null
+icmp='^(-A SEAD-INPUT -i [^ ]+ )-p icmp -j RETURN$'
+dhcpv6='\1-p udp -s fe80::\/10 --dport 546 -j RETURN'
+sed -E "s/$icmp/\1-p ipv6-icmp -j RETURN\n$dhcpv6/" \
+  /etc/sead-firewall/rules.v4 | sudo tee /etc/sead-firewall/rules.v6 > /dev/null
 ```
 
 To limit a port to some sources, add `-s <range>` to its two `RETURN` lines,
