@@ -127,7 +127,9 @@ hooks:
 # Installs the libvirt provider's packages on Ubuntu, opens /dev/kvm and the
 # libvirt socket to every user, and makes the directory that each VM's NVRAM
 # file goes in, which create.yml writes to, so every user can reach and write
-# it. For a CI runner, which nobody else uses.
+# it. Then it defines and starts the network that Vagrant puts each VM on, with
+# an IPv6 prefix, so the scenarios can probe the VM over IPv6. For a CI runner,
+# which nobody else uses.
 install-libvirt:
 	$(if $(filter Linux,$(shell uname -s)),,$(error install-libvirt runs only on Linux))
 	$(if $(APT_ARCHIVES),mkdir -p "$$APT_ARCHIVES/partial")
@@ -140,6 +142,8 @@ install-libvirt:
 	sudo chmod 666 /var/run/libvirt/libvirt-sock
 	sudo chmod o+x /var/lib/libvirt/qemu
 	sudo install -d -m 0777 /var/lib/libvirt/qemu/nvram
+	sudo virsh --connect qemu:///system net-define molecule/shared/vagrant-libvirt.xml
+	sudo virsh --connect qemu:///system net-start vagrant-libvirt
 
 # Installs the pinned Vagrant package on Linux x86-64 after checking its
 # SHA-256, then the pinned vagrant-libvirt plugin. Run install-libvirt first,

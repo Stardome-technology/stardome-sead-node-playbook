@@ -6,6 +6,10 @@
 # The keys/ directory of the SEAD stack's clone on each host.
 directories_key_dir: <path of the SEAD stack's clone>/keys
 
+# The network interfaces whose incoming traffic the firewall filters, such as
+# [ens3]. List every interface that reaches a network you don't control.
+firewall_external_interfaces: [<external interface>]
+
 # The SEAD stack's clone on each host. The gateway_tls role installs the
 # gateway's certificate and key in its secrets/ directory.
 gateway_tls_stack_dir: <path of the SEAD stack's clone>

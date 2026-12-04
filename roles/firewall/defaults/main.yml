@@ -1,0 +1,15 @@
+---
+# The network interfaces whose incoming traffic the firewall filters, such as
+# [ens3]. List every interface that reaches a network you don't control,
+# including a provider's private network that other tenants share. The role
+# filters no other interface, and has no default, since it can't tell which
+# interfaces are external.
+# firewall_external_interfaces: []
+
+# Whether the firewall filters IPv6 too, with the same rules in ip6tables.
+firewall_ipv6: true
+
+# The source ranges, IPv4 or IPv6 in CIDR notation, from which port 30080 and
+# port 31002 answer. Empty, the default, lets every source reach the port.
+firewall_port_30080_sources: []
+firewall_port_31002_sources: []

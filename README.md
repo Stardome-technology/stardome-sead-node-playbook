@@ -96,6 +96,137 @@ SEAD stack's clone on each host. The role reads no secrets. For its other
 variables, see
 [`roles/directories/meta/argument_specs.yml`](roles/directories/meta/argument_specs.yml).
 
+### `firewall`
+
+Filters the traffic that arrives on the host's external interfaces, so that
+only TCP ports 22, 80, 30080, and 31002 answer, over IPv4 and IPv6, even when a
+container publishes another port:
+
+- The `DOCKER-USER` chain filters the traffic to the ports that containers
+  publish, where Docker forwards it.
+- The `SEAD-INPUT` chain filters the traffic to the host itself, including the
+  IPv6 connections that Docker's userland proxy takes for a container on an
+  IPv4-only network.
+
+Both chains allow established connections. `SEAD-INPUT` also allows ICMP,
+ICMPv6, and DHCPv6 replies from link-local addresses. The rules are in
+`/etc/sead-firewall/rules.v4` and `/etc/sead-firewall/rules.v6`. The
+`sead-firewall` systemd unit loads them before Docker starts. Docker requires
+the unit, so Docker doesn't start if the rules fail to load.
+
+You must set `firewall_external_interfaces`, the list of interfaces to filter,
+such as `[ens3]`. The role doesn't guess them, and it doesn't filter any
+other interface. List every interface that reaches a network you don't
+control, including a provider's private network that other tenants share,
+because the provider might not filter that network. The role reads no secrets.
+
+To let only some sources reach port 30080 or port 31002, set
+`firewall_port_30080_sources` or `firewall_port_31002_sources` to a list of
+IPv4 or IPv6 ranges in CIDR notation. By default, every source can reach both
+ports. For the other variables, see
+[`roles/firewall/meta/argument_specs.yml`](roles/firewall/meta/argument_specs.yml).
+
+The role fails, and names the firewall manager, if ufw, `nftables.service`, or
+`netfilter-persistent` is active on the host, because each manager replaces
+the rules of the others. Turn the manager off, and then run the role again.
+
+You can add two optional layers outside the playbook:
+
+- Your provider's security groups or dashboard firewall, which filter traffic
+  before it reaches the host.
+- Bind addresses in the SEAD stack's Compose files, which publish a port only
+  on the addresses that you choose.
+
+The role's next run replaces any change that you make to the rules files.
+On a host that you manage by hand, reload the rules after you change them:
+
+```sh
+sudo systemctl reload sead-firewall
+```
+
+#### Set up the firewall by hand
+
+To prepare a host without Ansible, run the following commands. Replace `ens3`
+with each external interface, and repeat the interface's lines for each one.
+
+Write the IPv4 rules:
+
+```sh
+sudo install -d -m 0755 /etc/sead-firewall
+sudo tee /etc/sead-firewall/rules.v4 > /dev/null << 'RULES'
+*filter
+:DOCKER-USER - [0:0]
+:SEAD-INPUT - [0:0]
+-F DOCKER-USER
+-F SEAD-INPUT
+-A DOCKER-USER -m conntrack --ctstate RELATED,ESTABLISHED -j RETURN
+-A SEAD-INPUT -m conntrack --ctstate RELATED,ESTABLISHED -j RETURN
+-A SEAD-INPUT -i ens3 -p icmp -j RETURN
+-A SEAD-INPUT -i ens3 -p tcp --dport 22 -j RETURN
+-A DOCKER-USER -i ens3 -p tcp -m conntrack --ctorigdstport 80 -j RETURN
+-A SEAD-INPUT -i ens3 -p tcp --dport 80 -j RETURN
+-A DOCKER-USER -i ens3 -p tcp -m conntrack --ctorigdstport 30080 -j RETURN
+-A SEAD-INPUT -i ens3 -p tcp --dport 30080 -j RETURN
+-A DOCKER-USER -i ens3 -p tcp -m conntrack --ctorigdstport 31002 -j RETURN
+-A SEAD-INPUT -i ens3 -p tcp --dport 31002 -j RETURN
+-A DOCKER-USER -i ens3 -j DROP
+-A SEAD-INPUT -i ens3 -j DROP
+COMMIT
+RULES
+```
+
+Write the IPv6 rules, which are the same except that each interface allows
+ICMPv6 instead of ICMP, and DHCPv6 replies:
+
+```sh
+icmp='^(-A SEAD-INPUT -i [^ ]+ )-p icmp -j RETURN$'
+dhcpv6='\1-p udp -s fe80::\/10 --dport 546 -j RETURN'
+sed -E "s/$icmp/\1-p ipv6-icmp -j RETURN\n$dhcpv6/" \
+  /etc/sead-firewall/rules.v4 | sudo tee /etc/sead-firewall/rules.v6 > /dev/null
+```
+
+To limit a port to some sources, add `-s <range>` to its two `RETURN` lines,
+and repeat the lines for each range, putting each range in the file of its IP
+version.
+
+Write the unit that loads the rules before Docker starts:
+
+```sh
+sudo tee /etc/systemd/system/sead-firewall.service > /dev/null << 'UNIT'
+[Unit]
+Description=Firewall of a SEAD node: the DOCKER-USER and SEAD-INPUT chains
+DefaultDependencies=no
+Before=network-pre.target docker.service
+Wants=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/iptables-restore --wait --noflush \
+  /etc/sead-firewall/rules.v4
+ExecStart=/bin/sh -c 'iptables --wait --check INPUT --jump SEAD-INPUT \
+  2>/dev/null || iptables --wait --insert INPUT --jump SEAD-INPUT'
+ExecStart=/usr/sbin/ip6tables-restore --wait --noflush \
+  /etc/sead-firewall/rules.v6
+ExecStart=/bin/sh -c 'ip6tables --wait --check INPUT --jump SEAD-INPUT \
+  2>/dev/null || ip6tables --wait --insert INPUT --jump SEAD-INPUT'
+ExecReload=/usr/sbin/iptables-restore --wait --noflush \
+  /etc/sead-firewall/rules.v4
+ExecReload=/bin/sh -c 'iptables --wait --check INPUT --jump SEAD-INPUT \
+  2>/dev/null || iptables --wait --insert INPUT --jump SEAD-INPUT'
+ExecReload=/usr/sbin/ip6tables-restore --wait --noflush \
+  /etc/sead-firewall/rules.v6
+ExecReload=/bin/sh -c 'ip6tables --wait --check INPUT --jump SEAD-INPUT \
+  2>/dev/null || ip6tables --wait --insert INPUT --jump SEAD-INPUT'
+
+[Install]
+WantedBy=multi-user.target
+RequiredBy=docker.service
+UNIT
+sudo systemctl daemon-reload
+sudo systemctl enable --now sead-firewall
+```
+
 ### `docker`
 
 Installs Docker Engine with the Compose and Buildx plugins from Docker's apt

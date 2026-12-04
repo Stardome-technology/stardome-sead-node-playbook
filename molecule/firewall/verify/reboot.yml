@@ -1,0 +1,10 @@
+---
+# Reboots the VM, which also clears what the earlier checks changed at run
+# time, and checks that the rules load before Docker starts the containers.
+- name: Reboot the VM
+  ansible.builtin.reboot:
+
+- name: Probe every port after the reboot
+  ansible.builtin.include_tasks: ports.yml
+  vars:
+    verify_firewall_when: after a reboot

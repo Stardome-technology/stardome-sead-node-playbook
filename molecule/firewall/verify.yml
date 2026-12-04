@@ -1,0 +1,111 @@
+---
+# Runs each check and records its result, then asserts every result at the
+# end, so one run reports each failed check with its own message instead of
+# stopping at the first. Containers publish the allowed ports and others, on an
+# IPv4-only network and on an IPv6-enabled one, and a service on the host
+# listens on one more; the probes from outside the VM then run after converge,
+# after a firewall reload and after a reboot. The checks that change the
+# firewall's settings run the role again, and set them back, before the reboot.
+# The check with the userland proxy off runs last, since it changes Docker's
+# configuration. It runs as root, since only root can read and change the
+# firewall rules and talk to the Docker daemon.
+- name: Verify
+  hosts: all
+  gather_facts: true
+  become: true
+  vars:
+    verify_firewall_interface: "{{ firewall_external_interfaces | first }}"
+    verify_firewall_facts: >-
+      {{ ansible_facts[verify_firewall_interface | regex_replace('-', '_')] }}
+    # The test services: a container on each allowed port; a container on a
+    # port outside the list, on an IPv4-only network, where Docker's userland
+    # proxy takes IPv6 connections, and on an IPv6-enabled one, where Docker
+    # forwards them; and a service on the host itself, outside the list.
+    verify_firewall_containers:
+      - {name: verify-80, network: bridge, port: 80}
+      - {name: verify-30080, network: verify-ipv6, port: 30080}
+      - {name: verify-31002, network: bridge, port: 31002}
+      - {name: verify-8080, network: bridge, port: 8080}
+      - {name: verify-8090, network: verify-ipv6, port: 8090}
+      - {name: verify-8081, network: host, port: 8081}
+    # The ports the probes reach from outside the VM, and whether each should
+    # answer.
+    verify_firewall_ports:
+      - {port: 22, answers: true, service: SSH on the host}
+      - {port: 80, answers: true, service: a container on an IPv4-only network}
+      - port: 30080
+        answers: true
+        service: a container on an IPv6-enabled network
+      - port: 31002
+        answers: true
+        service: a container on an IPv4-only network
+      - port: 8080
+        answers: false
+        service: a container on an IPv4-only network
+      - port: 8090
+        answers: false
+        service: a container on an IPv6-enabled network
+      - {port: 8081, answers: false, service: a service on the host}
+    verify_firewall_ipv6_entry: >-
+      {{ verify_firewall_facts.ipv6 | default([])
+        | selectattr('scope', 'eq', 'global') | first | default({}) }}
+    verify_firewall_ipv6: "{{ verify_firewall_ipv6_entry.address | default('') }}"
+    verify_firewall_ipv6_prefix: "{{ verify_firewall_ipv6_entry.prefix | default('') }}"
+  tasks:
+    # Without the address, every probe over IPv6 that expects no answer would
+    # pass, so the run stops here: the harness, not the role, is at fault.
+    - name: The VM has a global IPv6 address on its external interface
+      ansible.builtin.assert:
+        that: verify_firewall_ipv6 | length > 0
+        fail_msg: >-
+          The VM has no global IPv6 address on
+          {{ verify_firewall_interface }}, so the IPv6 probes can't run. Check
+          the Vagrant provider's network.
+        quiet: true
+
+    - name: Containers and a host service listen on allowed and other ports
+      ansible.builtin.include_tasks: verify/fixtures.yml
+
+    - name: Only 22, 80, 30080 and 31002 answer from outside, after converge
+      ansible.builtin.include_tasks: verify/ports.yml
+      vars:
+        verify_firewall_when: after converge
+
+    - name: Only 22, 80, 30080 and 31002 answer, after a firewall reload
+      ansible.builtin.include_tasks: verify/reload.yml
+
+    - name: An interface not listed as external isn't filtered
+      ansible.builtin.include_tasks: verify/unlisted.yml
+
+    - name: Source limits refuse 30080 and 31002 from outside their lists
+      ansible.builtin.include_tasks: verify/sources.yml
+
+    - name: With firewall_ipv6 false, IPv6 traffic isn't filtered
+      ansible.builtin.include_tasks: verify/ipv6_off.yml
+
+    - name: Docker doesn't run while the firewall unit is stopped
+      ansible.builtin.include_tasks: verify/requires.yml
+
+    - name: The role fails, naming ufw, when ufw is active
+      ansible.builtin.include_tasks: verify/ufw.yml
+
+    - name: The role fails when no interface is listed as external
+      ansible.builtin.include_tasks: verify/interfaces.yml
+
+    - name: Only 22, 80, 30080 and 31002 answer from outside, after a reboot
+      ansible.builtin.include_tasks: verify/reboot.yml
+
+    - name: FORWARD jumps to DOCKER-USER in iptables and ip6tables
+      ansible.builtin.include_tasks: verify/forward.yml
+
+    - name: With the userland proxy off, 8080 doesn't answer from outside
+      ansible.builtin.include_tasks: verify/proxy_off.yml
+
+    - name: Every check holds
+      ansible.builtin.assert:
+        that: item.ok
+        fail_msg: "Failed: {{ item.check }}"
+        quiet: true
+      loop: "{{ verify_results }}"
+      loop_control:
+        label: "{{ item.check }}"

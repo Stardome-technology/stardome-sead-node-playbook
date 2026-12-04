@@ -4,5 +4,6 @@
   become: true
   roles:
     - role: stardome.sead_node.directories
+    - role: stardome.sead_node.firewall
     - role: stardome.sead_node.docker
     - role: stardome.sead_node.gateway_tls
