@@ -14,6 +14,15 @@
       {{ lookup('ansible.builtin.env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}
     create_scenario: >-
       {{ lookup('ansible.builtin.env', 'MOLECULE_SCENARIO_NAME') }}
+    # The guest's first address that is neither loopback nor the one SSH
+    # arrived on, from the output of the task that registers create_ip.
+    create_host_only: >-
+      {{ create_ip.stdout_lines[0] | from_json
+        | map(attribute='addr_info') | flatten
+        | rejectattr('scope', 'eq', 'host')
+        | map(attribute='local')
+        | reject('eq', create_ip.stdout_lines[1] | default(''))
+        | first | default('') }}
   tasks:
     - name: Read the provider Vagrant will use
       ansible.builtin.command:
@@ -46,37 +55,39 @@
       register: create_ssh_config
       changed_when: false
 
-    - name: Read the guest's addresses and default route
+    - name: Parse the SSH settings
+      ansible.builtin.set_fact:
+        create_ssh: >-
+          {{ dict(create_ssh_config.stdout_lines | map('trim')
+                  | select('match', '^\S+ \S') | map('split', ' ', 1)) }}
+
+    - name: Tell whether SSH goes through a port forwarded to the host
+      ansible.builtin.set_fact:
+        create_forwarded: >-
+          {{ create_ssh.HostName in ['127.0.0.1', 'localhost'] }}
+
+    # When SSH goes through a port forwarded to the host, as with
+    # VirtualBox's NAT, the guest-side address in SSH_CONNECTION is NAT's, so
+    # the address left after dropping loopback and NAT's is the host-only
+    # network's, as long as the Vagrantfile gives the VM only these two NICs.
+    # Its DHCP lease can come after NAT's, so read again until it is there,
+    # rather than pick no address at all.
+    - name: Wait for the host-only network's address
       ansible.builtin.command:
         argv:
           - vagrant
           - ssh
           - --command
-          - ip -4 -json address show; ip -4 -json route show default
+          - >-
+            ip -4 -json address show;
+            printf '%s\n' "$SSH_CONNECTION" | cut -d ' ' -f 3
       register: create_ip
       changed_when: false
-
-    - name: Parse the SSH settings and addresses
-      ansible.builtin.set_fact:
-        create_ssh: >-
-          {{ dict(create_ssh_config.stdout_lines | map('trim')
-                  | select('match', '^\S+ \S') | map('split', ' ', 1)) }}
-        create_addresses: "{{ create_ip.stdout_lines[0] | from_json }}"
-        create_route_device: >-
-          {{ (create_ip.stdout_lines[1] | from_json)[0].dev }}
-
-    # When SSH goes through a port forwarded to the host, as with
-    # VirtualBox's NAT, take the address of the interface that doesn't hold
-    # the default route: the host-only network's.
-    - name: Pick the address the controller reaches the guest on
-      ansible.builtin.set_fact:
-        create_forwarded: >-
-          {{ create_ssh.HostName in ['127.0.0.1', 'localhost'] }}
-        create_host_only: >-
-          {{ create_addresses
-            | rejectattr('ifname', 'in', ['lo', create_route_device])
-            | map(attribute='addr_info') | flatten
-            | map(attribute='local') | first | default('') }}
+      retries: 30
+      delay: 2
+      until: >-
+        not create_forwarded
+        or (create_ip.rc == 0 and create_host_only != '')
 
     - name: Write the instance config
       ansible.builtin.copy:
@@ -98,4 +109,6 @@
         host: >-
           {{ create_host_only if create_forwarded else create_ssh.HostName }}
         port: 22
-        timeout: 300
+        # Through a forwarded port, vagrant ssh has just reached the guest, so
+        # sshd is up and a longer wait only means the address is unreachable.
+        timeout: "{{ 30 if create_forwarded else 300 }}"
