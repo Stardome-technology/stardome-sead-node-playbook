@@ -17,7 +17,6 @@
   "enabledManagers": [
     "github-actions",
     "pep621",
-    "pyenv",
     "custom.regex"
   ],
   "lockFileMaintenance": {
