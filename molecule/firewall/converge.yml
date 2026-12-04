@@ -1,0 +1,11 @@
+---
+# Runs the roles in the site playbook's order, so the firewall's rules are in
+# place before Docker starts. It gathers facts, which the inventory reads the
+# external interface from.
+- name: Converge
+  hosts: all
+  gather_facts: true
+  become: true
+  roles:
+    - role: firewall
+    - role: docker

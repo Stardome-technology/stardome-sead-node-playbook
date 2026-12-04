@@ -1,0 +1,21 @@
+---
+# Reloads the firewall unit, as an operator does after changing its rules
+# files, and checks that it reloads and that the ports still answer as before.
+- name: Reload the firewall
+  ansible.builtin.systemd_service:
+    name: sead-firewall
+    state: reloaded
+  register: verify_firewall_reload
+  failed_when: false
+
+- name: Record the reload
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_check: sead-firewall.service reloads
+    verify_ok: "{{ verify_firewall_reload is not failed
+      and verify_firewall_reload.msg is not defined }}"
+
+- name: Probe every port after the reload
+  ansible.builtin.include_tasks: ports.yml
+  vars:
+    verify_firewall_when: after a firewall reload

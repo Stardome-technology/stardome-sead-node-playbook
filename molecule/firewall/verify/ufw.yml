@@ -1,0 +1,43 @@
+---
+# Turns ufw on, after allowing SSH so the run keeps its connection, and checks
+# that the role fails with a message that names ufw, rather than adding rules
+# beside it. It turns ufw off again; the reboot that follows clears what ufw
+# changed at run time. No module in ansible-core manages ufw, so its command
+# does.
+- name: Allow SSH through ufw
+  ansible.builtin.command:
+    argv: [ufw, allow, 22/tcp]
+  changed_when: true
+
+- name: Turn ufw on
+  ansible.builtin.command:
+    argv: [ufw, --force, enable]
+  changed_when: true
+
+- name: Run the role while ufw is active
+  block:
+    - name: Run the role
+      ansible.builtin.include_role:
+        name: firewall
+
+    # Reached only when the role didn't fail.
+    - name: Record that the role ran beside ufw
+      ansible.builtin.set_fact:
+        verify_firewall_ufw_error: ""
+  # The role's failure is the outcome under test, and include_role can't
+  # register it, so rescue catches it with its message.
+  rescue:
+    - name: Keep the role's error message
+      ansible.builtin.set_fact:
+        verify_firewall_ufw_error: "{{ ansible_failed_result.msg | default('') }}"
+
+- name: Turn ufw off
+  ansible.builtin.command:
+    argv: [ufw, --force, disable]
+  changed_when: true
+
+- name: Record the ufw check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_check: The role fails, with a message that names ufw, when ufw is active
+    verify_ok: "{{ verify_firewall_ufw_error is search('ufw') }}"

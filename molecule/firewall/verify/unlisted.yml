@@ -1,0 +1,70 @@
+---
+# Checks that the firewall leaves alone traffic that arrives on an interface
+# not listed as external: a network namespace on the VM, joined to it by a
+# veth pair, reaches the container on 8080 and the host's service on 8081
+# through the VM's external address. No module in ansible-core manages network
+# namespaces or veth pairs, so ip does.
+- name: Remove the namespace of an earlier run
+  ansible.builtin.command:
+    argv: [ip, netns, delete, verify-probe]
+  changed_when: true
+  # A namespace that doesn't exist is what this task wants.
+  failed_when: false
+
+- name: Join a namespace to the VM through an unlisted veth pair
+  ansible.builtin.command:
+    argv: "{{ item }}"
+  loop:
+    - [ip, netns, add, verify-probe]
+    - >-
+      {{ ['ip', 'link', 'add', 'verify-host', 'type', 'veth', 'peer', 'name',
+        'verify-peer', 'netns', 'verify-probe'] }}
+    - [ip, address, add, 10.199.0.1/30, dev, verify-host]
+    - [ip, link, set, verify-host, up]
+    - [ip, -n, verify-probe, address, add, 10.199.0.2/30, dev, verify-peer]
+    - [ip, -n, verify-probe, link, set, verify-peer, up]
+    - [ip, -n, verify-probe, route, add, default, via, 10.199.0.1]
+  changed_when: true
+
+- name: Connect from the namespace to 8080 and 8081
+  # No module connects from inside a network namespace, so Python, which
+  # Ansible needs on the VM anyway, opens the connection there.
+  ansible.builtin.command:
+    argv:
+      - ip
+      - netns
+      - exec
+      - verify-probe
+      - python3
+      - -c
+      - >-
+        import socket, sys;
+        socket.create_connection((sys.argv[1], int(sys.argv[2])), 5).close()
+      - "{{ ansible_host }}"
+      - "{{ item }}"
+  loop: [8080, 8081]
+  register: verify_firewall_unlisted
+  changed_when: false
+  failed_when: false
+
+- name: Remove the namespace
+  ansible.builtin.command:
+    argv: [ip, netns, delete, verify-probe]
+  changed_when: true
+
+- name: Probe 8080 and 8081 from outside the VM, on the external interface
+  ansible.builtin.include_tasks: probe.yml
+  vars:
+    verify_firewall_check: >-
+      TCP 8080 and 8081, outside the list, answer on the VM's external address
+      through an interface not listed as external, and not through the
+      external interface
+    verify_firewall_listen: [8080, 8081]
+    verify_firewall_probes:
+      - {port: 8080, address: "{{ ansible_host }}", answers: false}
+      - {port: 8081, address: "{{ ansible_host }}", answers: false}
+    verify_firewall_other_failures: >-
+      {{ verify_firewall_unlisted.results | rejectattr('rc', 'eq', 0)
+        | map(attribute='item') | map('string')
+        | map('regex_replace', '$', ' not answering through the namespace')
+        | list }}

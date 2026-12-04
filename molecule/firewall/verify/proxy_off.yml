@@ -1,0 +1,34 @@
+---
+# Turns Docker's userland proxy off, as an integrator may, and checks from outside the VM that 8080
+# still doesn't answer over IPv4 or IPv6 while 30080, on the IPv6-enabled
+# network, answers over both. It changes the docker role's daemon.json, so it
+# runs last.
+- name: Turn the userland proxy off
+  ansible.builtin.copy:
+    dest: /etc/docker/daemon.json
+    content: |
+      {
+        "firewall-backend": "iptables",
+        "userland-proxy": false
+      }
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Restart Docker with the userland proxy off
+  ansible.builtin.systemd_service:
+    name: docker
+    state: restarted
+
+- name: Probe 8080 and 30080 from outside the VM
+  ansible.builtin.include_tasks: probe.yml
+  vars:
+    verify_firewall_check: >-
+      With the userland proxy off, TCP 8080 doesn't answer from outside the VM
+      over IPv4 or IPv6, and 30080 answers over both
+    verify_firewall_listen: [8080, 30080]
+    verify_firewall_probes:
+      - {port: 8080, address: "{{ ansible_host }}", answers: false}
+      - {port: 8080, address: "{{ verify_firewall_ipv6 }}", answers: false}
+      - {port: 30080, address: "{{ ansible_host }}", answers: true}
+      - {port: 30080, address: "{{ verify_firewall_ipv6 }}", answers: true}

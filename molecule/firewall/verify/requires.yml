@@ -1,0 +1,36 @@
+---
+# Stops the firewall unit and checks that Docker stops with it, so that no
+# container runs without the firewall's rules, then starts Docker, which starts
+# the firewall unit first.
+- name: Stop the firewall unit
+  ansible.builtin.systemd_service:
+    name: sead-firewall
+    state: stopped
+  failed_when: false
+
+- name: Read Docker's state
+  ansible.builtin.systemd_service:
+    name: docker
+  register: verify_firewall_docker
+
+- name: Start Docker
+  ansible.builtin.systemd_service:
+    name: docker
+    state: started
+
+- name: Read the firewall unit's state
+  ansible.builtin.systemd_service:
+    name: sead-firewall
+  register: verify_firewall_unit
+  # Before the role exists, the unit doesn't either, and the check fails.
+  failed_when: false
+
+- name: Record the requires check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_check: >-
+      Docker stops when the firewall unit stops, and starting Docker starts the
+      firewall unit
+    verify_ok: >-
+      {{ verify_firewall_docker.status.ActiveState == 'inactive'
+        and verify_firewall_unit.status.ActiveState | default('') == 'active' }}
