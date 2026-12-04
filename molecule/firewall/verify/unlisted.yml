@@ -53,17 +53,17 @@
   changed_when: true
 
 - name: Probe 8080 and 8081 from outside the VM, on the external interface
-  ansible.builtin.include_tasks: probe.yml
+  ansible.builtin.include_tasks: ../../shared/verify/probe.yml
   vars:
-    verify_firewall_check: >-
+    verify_probe_check: >-
       TCP 8080 and 8081, outside the list, answer on the VM's external address
       through an interface not listed as external, and not through the
       external interface
-    verify_firewall_listen: [8080, 8081]
-    verify_firewall_probes:
+    verify_probe_listen: [8080, 8081]
+    verify_probes:
       - {port: 8080, address: "{{ ansible_host }}", answers: false}
       - {port: 8081, address: "{{ ansible_host }}", answers: false}
-    verify_firewall_other_failures: >-
+    verify_probe_other_failures: >-
       {{ verify_firewall_unlisted.results | rejectattr('rc', 'eq', 0)
         | map(attribute='item') | map('string')
         | map('regex_replace', '$', ' not answering through the namespace')

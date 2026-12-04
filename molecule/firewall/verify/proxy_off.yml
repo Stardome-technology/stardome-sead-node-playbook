@@ -21,13 +21,13 @@
     state: restarted
 
 - name: Probe 8080 and 30080 from outside the VM
-  ansible.builtin.include_tasks: probe.yml
+  ansible.builtin.include_tasks: ../../shared/verify/probe.yml
   vars:
-    verify_firewall_check: >-
+    verify_probe_check: >-
       With the userland proxy off, TCP 8080 doesn't answer from outside the VM
       over IPv4 or IPv6, and 30080 answers over both
-    verify_firewall_listen: [8080, 30080]
-    verify_firewall_probes:
+    verify_probe_listen: [8080, 30080]
+    verify_probes:
       - {port: 8080, address: "{{ ansible_host }}", answers: false}
       - {port: 8080, address: "{{ verify_firewall_ipv6 }}", answers: false}
       - {port: 30080, address: "{{ ansible_host }}", answers: true}

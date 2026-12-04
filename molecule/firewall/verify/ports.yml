@@ -5,14 +5,14 @@
 # one, where Docker forwards them, and a service on the host listens on 8081.
 # Takes verify_firewall_when, the moment of the check.
 - name: Probe every port over IPv4 and IPv6
-  ansible.builtin.include_tasks: probe.yml
+  ansible.builtin.include_tasks: ../../shared/verify/probe.yml
   vars:
-    verify_firewall_check: >-
+    verify_probe_check: >-
       Only TCP 22, 80, 30080 and 31002 answer from outside the VM over IPv4
       and IPv6, while 8080, 8081 and 8090 listen on the host,
       {{ verify_firewall_when }}
-    verify_firewall_listen: [8080, 8081, 8090]
-    verify_firewall_probes: >-
+    verify_probe_listen: [8080, 8081, 8090]
+    verify_probes: >-
       {{ (verify_firewall_ports
           | map('combine', {'address': ansible_host}) | list)
         + (verify_firewall_ports

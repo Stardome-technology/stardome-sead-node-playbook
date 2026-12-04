@@ -1,8 +1,10 @@
 ---
-# Runs the role with source limits on, 30080 limited to the VM's own networks,
-# which hold the controller's addresses, and 31002 to documentation ranges that
-# hold none, then checks each from outside the VM over IPv4 and IPv6. It runs
-# the role again without the limits, so the later checks see the defaults.
+# Runs the role with source limits on, each port's list holding the VM's own
+# network, which holds the controller's address, for one IP version, and a
+# documentation range, which holds none, for the other: 30080 lists the IPv4
+# network and 31002 the IPv6 one. It checks from outside the VM that each port
+# answers the listed source and refuses the other, then runs the role again
+# without the limits, so the later checks see the defaults.
 - name: Check the source limits
   block:
     - name: Run the role with source limits on
@@ -13,31 +15,33 @@
           - >-
             {{ verify_firewall_facts.ipv4.network }}/{{
             verify_firewall_facts.ipv4.prefix }}
+          - 2001:db8::/32
+        firewall_port_31002_sources:
+          - 192.0.2.0/24
           - "{{ verify_firewall_ipv6 }}/{{ verify_firewall_ipv6_prefix }}"
-        firewall_port_31002_sources: [192.0.2.0/24, "2001:db8::/32"]
 
     - name: Apply the rules
       ansible.builtin.meta: flush_handlers
 
     - name: Probe 30080 and 31002 from outside the VM
-      ansible.builtin.include_tasks: probe.yml
+      ansible.builtin.include_tasks: ../../shared/verify/probe.yml
       vars:
-        verify_firewall_check: >-
-          With source limits on, TCP 30080 answers a source in its list, and
-          31002 refuses a source outside its list, over IPv4 and IPv6
-        verify_firewall_listen: [30080, 31002]
-        verify_firewall_probes:
+        verify_probe_check: >-
+          With source limits on, TCP 30080 and 31002 each answer a source in
+          their list and refuse a source outside it
+        verify_probe_listen: [30080, 31002]
+        verify_probes:
           - {port: 30080, address: "{{ ansible_host }}", answers: true}
-          - {port: 30080, address: "{{ verify_firewall_ipv6 }}", answers: true}
+          - {port: 30080, address: "{{ verify_firewall_ipv6 }}", answers: false}
           - {port: 31002, address: "{{ ansible_host }}", answers: false}
-          - {port: 31002, address: "{{ verify_firewall_ipv6 }}", answers: false}
+          - {port: 31002, address: "{{ verify_firewall_ipv6 }}", answers: true}
   rescue:
     - name: Record the failed run with source limits on
       ansible.builtin.include_tasks: ../../shared/verify/record.yml
       vars:
         verify_check: >-
-          With source limits on, TCP 30080 answers a source in its list, and
-          31002 refuses a source outside its list, over IPv4 and IPv6
+          With source limits on, TCP 30080 and 31002 each answer a source in
+          their list and refuse a source outside it
         verify_ok: false
   always:
     - name: Run the role without source limits

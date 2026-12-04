@@ -15,13 +15,13 @@
       ansible.builtin.meta: flush_handlers
 
     - name: Probe 8081 from outside the VM
-      ansible.builtin.include_tasks: probe.yml
+      ansible.builtin.include_tasks: ../../shared/verify/probe.yml
       vars:
-        verify_firewall_check: >-
+        verify_probe_check: >-
           With firewall_ipv6 false, TCP 8081 answers over IPv6 and not over
           IPv4
-        verify_firewall_listen: [8081]
-        verify_firewall_probes:
+        verify_probe_listen: [8081]
+        verify_probes:
           - {port: 8081, address: "{{ ansible_host }}", answers: false}
           - {port: 8081, address: "{{ verify_firewall_ipv6 }}", answers: true}
   rescue:
