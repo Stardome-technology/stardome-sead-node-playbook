@@ -1,0 +1,36 @@
+---
+- name: Prepare the VM as every scenario does
+  ansible.builtin.import_playbook: ../shared/prepare.yml
+
+# Writes edge-service's three key files, from a JSON object in SEAD_CI_KEYS,
+# as bare hex owned by the containers' user at mode 0400. No task prints a
+# key.
+- name: Load the throwaway org's keys
+  hosts: all
+  become: true
+  gather_facts: false
+  vars:
+    spike_keys: >-
+      {{ lookup('ansible.builtin.env', 'SEAD_CI_KEYS') | from_json }}
+  tasks:
+    - name: Create the key-file directory
+      ansible.builtin.file:
+        path: /opt/stardome-sead/keys
+        state: directory
+        owner: 10001
+        group: 10001
+        mode: "0700"
+
+    - name: Write the key files
+      ansible.builtin.copy:
+        dest: /opt/stardome-sead/keys/{{ item.file }}
+        content: "{{ spike_keys[item.key] }}\n"
+        owner: 10001
+        group: 10001
+        mode: "0400"
+      loop:
+        - { file: edge_signing_key.hex, key: edge_secret_key }
+        - { file: org_signing_key.hex, key: org_secret_key }
+        - { file: org_public_key.hex, key: org_public_key }
+      no_log: true
+      diff: false

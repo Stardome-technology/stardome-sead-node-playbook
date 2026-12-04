@@ -1,0 +1,48 @@
+---
+# Runs each check and records its result, then asserts every result at the
+# end.
+- name: Verify
+  hosts: all
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Ask the gateway for its health from outside the VM
+      ansible.builtin.uri:
+        url: https://{{ ansible_host }}:30080/health
+        validate_certs: false
+        return_content: true
+      delegate_to: localhost
+      become: false
+      register: spike_health
+      failed_when: false
+
+    - name: The gateway answers healthy from outside the VM
+      ansible.builtin.include_tasks: ../shared/verify/record.yml
+      vars:
+        verify_check: The gateway answers healthy from outside the VM
+        verify_ok: >-
+          {{ spike_health.status | default(0) == 200
+            and (spike_health.json | default({})).status | default('') == 'healthy' }}
+
+    - name: Read the org signing key file's owner and mode
+      ansible.builtin.stat:
+        path: /opt/stardome-sead/keys/org_signing_key.hex
+        get_checksum: false
+      register: spike_org_key
+
+    - name: The org signing key file is the containers' user's, mode 0400
+      ansible.builtin.include_tasks: ../shared/verify/record.yml
+      vars:
+        verify_check: The org signing key file is the containers' user's, mode 0400
+        verify_ok: >-
+          {{ spike_org_key.stat.exists
+            and spike_org_key.stat.uid == 10001
+            and spike_org_key.stat.gid == 10001
+            and spike_org_key.stat.mode == '0400' }}
+
+    - name: Every check holds
+      ansible.builtin.assert:
+        that: item.ok
+        fail_msg: "Failed: {{ item.check }}"
+        quiet: true
+      loop: "{{ verify_results }}"

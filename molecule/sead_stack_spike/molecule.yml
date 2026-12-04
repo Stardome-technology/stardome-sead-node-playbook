@@ -1,0 +1,11 @@
+---
+# A timing spike, not to merge: does the SEAD stack's install fit the scenario
+# job's 30 minutes in CI? Its prepare step loads a throwaway org's keys from
+# the SEAD_CI_KEYS environment variable, which CI sets from a repository
+# secret.
+scenario:
+  name: sead_stack_spike
+
+ansible:
+  playbooks:
+    prepare: prepare.yml

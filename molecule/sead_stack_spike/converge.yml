@@ -1,0 +1,149 @@
+---
+- name: Converge
+  hosts: all
+  gather_facts: false
+  become: true
+  roles:
+    - role: docker
+
+# Mirrors the install procedure of the stack's README, "Install on a fresh
+# host", up to the start, for a node that isn't enrolled: edge-service stays
+# stopped and the gateway's health check leaves it out. pin-service points at
+# a host that never resolves, so the org never reaches an IPFS node.
+- name: Install and start the SEAD stack
+  hosts: all
+  gather_facts: false
+  become: true
+  vars:
+    spike_dir: /opt/stardome-sead
+    spike_ref: 019a8de3c4b5771bad5377e1ab8b75830e4cab09
+    spike_keys: >-
+      {{ lookup('ansible.builtin.env', 'SEAD_CI_KEYS') | from_json }}
+  tasks:
+    - name: Download the pinned Compose files
+      ansible.builtin.get_url:
+        url: >-
+          https://raw.githubusercontent.com/Stardome-technology/stardome-sead/{{
+          spike_ref }}/{{ item }}
+        dest: "{{ spike_dir }}/{{ item }}"
+        mode: "0644"
+      loop: [compose.yaml, compose.production.yaml]
+
+    - name: Write .env
+      ansible.builtin.copy:
+        dest: "{{ spike_dir }}/.env"
+        mode: "0600"
+        content: |
+          COMPOSE_FILE=compose.yaml:compose.production.yaml
+          EDGE_ORG_ID={{ spike_keys.org_id }}
+          EDGE_ID={{ spike_keys.edge_id }}
+          EDGE_SIGNING_KEY_FILE=./keys/edge_signing_key.hex
+          EDGE_ORG_SIGNING_KEY_FILE=./keys/org_signing_key.hex
+          EDGE_ORG_PUBLIC_KEY_FILE=./keys/org_public_key.hex
+          GOSSIP_ORG_ID={{ spike_keys.org_id }}
+          GOSSIP_ADVERTISE=/ip4/{{ ansible_host }}/tcp/31002
+          SEAD_AUTH_SECRET=
+          SEAD_AUTH_SECRET_FILE=/etc/gateway/certs/sead_auth_secret
+          GATEWAY_METRICS_TOKEN_FILE=/etc/gateway/certs/gateway_metrics_token
+          GATEWAY_HEALTH_BACKENDS=sead-core,storage,source-data
+          IPFS_API_BASE_URL=https://ipfs.invalid
+      no_log: true
+      diff: false
+
+    - name: Create the gateway's secrets directory
+      ansible.builtin.file:
+        path: "{{ spike_dir }}/secrets"
+        state: directory
+        mode: "0755"
+
+    # No module of ansible-core generates random bytes into a file.
+    - name: Generate the gateway's secrets
+      ansible.builtin.command:
+        argv: [openssl, rand, -hex, -out, "{{ item }}", "32"]
+        chdir: "{{ spike_dir }}/secrets"
+        creates: "{{ item }}"
+      loop: [sead_auth_secret, gateway_metrics_token]
+
+    # No module of ansible-core makes a certificate.
+    - name: Make the gateway's self-signed certificate
+      ansible.builtin.command:
+        argv:
+          - openssl
+          - req
+          - -x509
+          - -newkey
+          - ec
+          - -pkeyopt
+          - ec_paramgen_curve:P-256
+          - -nodes
+          - -days
+          - "2"
+          - -subj
+          - /CN=molecule
+          - -addext
+          - subjectAltName=IP:{{ ansible_host }}
+          - -keyout
+          - server.key
+          - -out
+          - server.crt
+        chdir: "{{ spike_dir }}/secrets"
+        creates: server.crt
+
+    - name: Give the gateway's secrets and key to the containers' user
+      ansible.builtin.file:
+        path: "{{ spike_dir }}/secrets/{{ item.name }}"
+        owner: 10001
+        group: 10001
+        mode: "{{ item.mode }}"
+      loop:
+        - { name: sead_auth_secret, mode: "0400" }
+        - { name: gateway_metrics_token, mode: "0400" }
+        - { name: server.key, mode: "0600" }
+        - { name: server.crt, mode: "0644" }
+
+    - name: Create the gossip identity directory
+      ansible.builtin.file:
+        path: /var/lib/sead/gossip-keys
+        state: directory
+        owner: 10001
+        group: 10001
+        mode: "0700"
+
+    # No module of ansible-core manages Docker volumes.
+    - name: Look for the edge_data volume
+      ansible.builtin.command:
+        argv: [docker, volume, inspect, stardome-sead_edge_data]
+      register: spike_volume
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    - name: Create the edge_data volume
+      ansible.builtin.command:
+        argv: [docker, volume, create, stardome-sead_edge_data]
+      when: spike_volume.rc != 0
+      changed_when: true
+
+    # The images are pinned by digest, so a second pull only checks them. The
+    # edge profile adds edge-service's image, which the start leaves stopped.
+    - name: Pull the six images
+      ansible.builtin.command:
+        argv: [docker, compose, --profile, edge, pull, --quiet]
+        chdir: "{{ spike_dir }}"
+      register: spike_pull
+      changed_when: false
+
+    - name: Start the stack and wait until it is healthy
+      ansible.builtin.command:
+        argv: [docker, compose, up, --detach, --wait, --wait-timeout, "600"]
+        chdir: "{{ spike_dir }}"
+      register: spike_up
+      changed_when: >-
+        'Created' in spike_up.stderr or 'Started' in spike_up.stderr
+        or 'Recreated' in spike_up.stderr
+
+    - name: Show how long the pull and the start took
+      ansible.builtin.debug:
+        msg: >-
+          pull {{ spike_pull.delta | default('skipped') }},
+          up --wait {{ spike_up.delta | default('skipped') }}

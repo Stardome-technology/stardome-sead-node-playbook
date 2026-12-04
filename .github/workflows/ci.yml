@@ -86,9 +86,70 @@ jobs:
           path: ~/.vagrant.d/boxes
           key: box-${{ hashFiles('molecule/shared/box-catalog.json') }}
       - run: make install-libvirt install-vagrant
-      - run: make test ROLE="$SCENARIO"
+      # Spike: masks each secret key in the job log, since GitHub masks only
+      # the whole secret, not a key inside it.
+      - if: matrix.scenario == 'sead_stack_spike'
+        shell: bash
+        run: |
+          for key in org_secret_key edge_secret_key; do
+            value=$(jq -r --arg k "$key" '.[$k] // ""' <<< "$SEAD_CI_KEYS")
+            if [ "${#value}" -lt 64 ]; then
+              printf '%s: missing from the secret\n' "$key" >&2
+              exit 1
+            fi
+            printf '::add-mask::%s\n' "$value"
+          done
+        env:
+          SEAD_CI_KEYS: ${{ secrets.SEAD_CI_KEYS }}
+      # Spike: for the spike's scenario only, runs Ansible with -v, keeps the
+      # output, and gives the scenario the throwaway org's keys.
+      - run: make test ROLE="$SCENARIO" 2>&1 | tee "$RUNNER_TEMP/molecule.log"
+        shell: bash
         env:
           SCENARIO: ${{ matrix.scenario }}
+          ANSIBLE_VERBOSITY: >-
+            ${{ matrix.scenario == 'sead_stack_spike' && '1' || '0' }}
+          SEAD_CI_KEYS: >-
+            ${{ matrix.scenario == 'sead_stack_spike' && secrets.SEAD_CI_KEYS || '' }}
+      # Spike: fails if either secret key appears in the unmasked -v output
+      # the previous step saved, without printing it.
+      - if: always() && matrix.scenario == 'sead_stack_spike'
+        shell: bash
+        run: |
+          if [ ! -s "$RUNNER_TEMP/molecule.log" ]; then
+            printf 'No scenario output to search\n' >&2
+            exit 1
+          fi
+          for key in org_secret_key edge_secret_key; do
+            value=$(jq -r --arg k "$key" '.[$k] // ""' <<< "$SEAD_CI_KEYS")
+            status=0
+            grep -qF -- "$value" "$RUNNER_TEMP/molecule.log" || status=$?
+            case "$status" in
+              0) printf '%s: found in the output\n' "$key" >&2; exit 1 ;;
+              1) printf '%s: not in the output\n' "$key" ;;
+              *) printf 'grep failed with status %s\n' "$status" >&2; exit 1 ;;
+            esac
+          done
+        env:
+          SEAD_CI_KEYS: ${{ secrets.SEAD_CI_KEYS }}
+
+  # Spike: times one XMSS key generation on the same kind of runner, and
+  # throws the key away.
+  keygen-timing:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 90
+    env:
+      KEYGEN_IMAGE: >-
+        ghcr.io/stardome-technology/stardome-sead/keygen@sha256:1c090079a1f7a92e320cefc23d08a4d11b52697ac972f29294496befc64567e2
+    steps:
+      - run: docker pull --quiet "$KEYGEN_IMAGE"
+      - shell: bash
+        run: |
+          start=$(date +%s)
+          status=0
+          docker run --rm "$KEYGEN_IMAGE" --label ci --oid 0x12 > /dev/null || status=$?
+          printf 'keygen took %s s, exit status %s\n' "$(( $(date +%s) - start ))" "$status"
+          exit "$status"
 
   # The ruleset requires this one job, which passes only when every scenario
   # passed, since a matrix reports one check per scenario.
