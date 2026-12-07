@@ -1,0 +1,128 @@
+---
+argument_specs:
+  main:
+    short_description: Install the SEAD stack's files on a prepared host
+    description:
+      - Installs the SEAD stack's Compose files at a pinned stardome-sead
+        commit in the node stack's directory, writes its C(.env), the
+        gateway's auth secret and metrics token in C(secrets/), and
+        edge-service's three key files in C(install_key_dir).
+      - Run it after the C(site) playbook, whose C(directories) and
+        C(gateway_tls) roles create the directories it writes into. It
+        creates no directory, and fails, naming the path, when one is
+        missing.
+      - It never changes the gateway's certificate and key that
+        C(gateway_tls) installs, and starts nothing.
+    options:
+      install_sead_ref:
+        type: str
+        default: 47e799c2789c2ad9c9f0a5f5684ed972fbcd846e
+        description:
+          - The stardome-sead commit whose C(compose.yaml) and
+            C(compose.production.yaml) the role installs, a full SHA.
+      install_stack_dir:
+        type: path
+        required: true
+        description:
+          - The node stack's directory on the host, which must exist. The
+            role writes the Compose files and C(.env) there, and the
+            gateway's secrets in its C(secrets/) directory.
+      install_key_dir:
+        type: path
+        required: true
+        description:
+          - The directory that holds edge-service's key files, the same path
+            as C(directories_key_dir).
+      install_compose_project_name:
+        type: str
+        default: stardome-sead
+        description:
+          - The stack's Compose project name, C(COMPOSE_PROJECT_NAME) in
+            C(.env). Set another one when another clone of the stack runs on
+            the same host.
+      install_org_id:
+        type: str
+        required: true
+        description:
+          - The org's ID, 64 hex digits, C(EDGE_ORG_ID) and C(GOSSIP_ORG_ID)
+            in C(.env).
+      install_edge_id:
+        type: str
+        required: true
+        description:
+          - This edge's ID, 64 hex digits, C(EDGE_ID) in C(.env).
+      install_gossip_advertise:
+        type: str
+        required: true
+        description:
+          - The multiaddr other nodes reach this node's gossip on, such as
+            C(/ip4/<public address>/tcp/31002), C(GOSSIP_ADVERTISE) in
+            C(.env).
+      install_gossip_observe_orgs:
+        type: list
+        elements: str
+        default: []
+        description:
+          - The org IDs whose events gossip-node observes,
+            C(GOSSIP_OBSERVE_ORGS) in C(.env).
+      install_gossip_bootstrap:
+        type: list
+        elements: str
+        default: []
+        description:
+          - The multiaddrs of the peers gossip-node bootstraps from,
+            C(GOSSIP_BOOTSTRAP) in C(.env).
+      install_org_public_key:
+        type: str
+        required: true
+        description:
+          - The org's public key in hex, written to C(org_public_key.hex).
+      install_org_signing_key:
+        type: str
+        required: true
+        no_log: true
+        description:
+          - The org's signing key in hex, a secret, written to
+            C(org_signing_key.hex).
+          - It goes on every host the role runs on, so run the role only on
+            the org's edge hosts.
+      install_edge_signing_key:
+        type: str
+        required: true
+        no_log: true
+        description:
+          - This edge's signing key in hex, a secret, written to
+            C(edge_signing_key.hex).
+      install_sead_auth_secret:
+        type: str
+        required: true
+        no_log: true
+        description:
+          - The gateway's auth secret, a secret, written to
+            C(secrets/sead_auth_secret).
+      install_gateway_metrics_token:
+        type: str
+        required: true
+        no_log: true
+        description:
+          - The token the gateway's C(/metrics) asks for, a secret, written
+            to C(secrets/gateway_metrics_token).
+      install_container_uid:
+        type: int
+        default: 10001
+        description:
+          - The owner of the key files and the gateway's secret files, the
+            user ID the stack's images run as.
+      install_container_gid:
+        type: int
+        default: 10001
+        description:
+          - The group of the key files and the gateway's secret files, the
+            group ID the stack's images run as.
+      install_no_log:
+        type: bool
+        default: true
+        description:
+          - Whether tasks that handle a key or secret hide their output. Set
+            it to false only as an extra variable for one troubleshooting
+            run.

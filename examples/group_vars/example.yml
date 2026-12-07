@@ -20,3 +20,26 @@ gateway_tls_stack_dir: <path of the SEAD stack's clone>
 # in place of these two.
 gateway_tls_cert: <the certificate in PEM, with its full chain>
 gateway_tls_key: "{{ lookup('pipe', '<command that prints the key>') | register_secret }}"
+
+# The install role's variables. The site playbook doesn't run the role: see
+# the README's install section. The stack's directory is the same path as
+# gateway_tls_stack_dir, and the key directory the same as directories_key_dir.
+install_stack_dir: <path of the SEAD stack's clone>
+install_key_dir: <path of the SEAD stack's clone>/keys
+
+# The org's ID and public key, and its signing key, a secret. The role writes
+# the signing key on every host it runs on, so list only the org's edge hosts.
+install_org_id: <org ID, 64 hex digits>
+install_org_public_key: <org public key, in hex>
+install_org_signing_key: "{{ lookup('pipe', '<command that prints it>') | register_secret }}"
+
+# The edge's ID, its signing key, a secret, and the multiaddr other nodes reach
+# its gossip on. Each host has its own: with more than one host, set these
+# three in host_vars.
+install_edge_id: <edge ID, 64 hex digits>
+install_edge_signing_key: "{{ lookup('pipe', '<command that prints it>') | register_secret }}"
+install_gossip_advertise: /ip4/<public address>/tcp/31002
+
+# The gateway's auth secret and the token its /metrics asks for, both secrets.
+install_sead_auth_secret: "{{ lookup('pipe', '<command that prints it>') | register_secret }}"
+install_gateway_metrics_token: "{{ lookup('pipe', '<command that prints it>') | register_secret }}"

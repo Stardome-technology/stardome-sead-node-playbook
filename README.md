@@ -379,6 +379,61 @@ early. Install certbot from its snap instead if one of the following happens:
   certificates because certbot can't learn about the revocation through ARI.
 - You need the `tlsserver` or `shortlived` certificate profile.
 
+### `install`
+
+Installs the SEAD stack's files on a host that the `site` playbook has
+prepared:
+
+- `compose.yaml` and `compose.production.yaml`, from the commit of the
+  [SEAD repository](https://github.com/Stardome-technology/stardome-sead) that
+  `install_sead_ref` pins.
+- `.env`, which points Compose at those two files and at the key files, and
+  sets the node's IDs, its gossip settings and the Compose project name,
+  `install_compose_project_name`, `stardome-sead` by default.
+- The gateway's auth secret and metrics token, as `sead_auth_secret` and
+  `gateway_metrics_token` in the stack's `secrets/` directory.
+- edge-service's key files, `edge_signing_key.hex`, `org_signing_key.hex` and
+  `org_public_key.hex`, in `install_key_dir`.
+
+The secret and key files belong to `10001`, the user that the stack's images
+run as, and have mode `0400`. Root owns the Compose files and `.env`, with mode
+`0644`. The role doesn't change the certificate and key that `gateway_tls`
+installs, and doesn't start the stack.
+
+The role writes the org's signing key on every host that it runs on, so run it
+only on the org's edge hosts.
+
+The role creates no directory. It writes into the stack's directory, `keys/`
+and `secrets/`, which the `directories` and `gateway_tls` roles create, and
+fails, naming the path, if one is missing. The `site` playbook doesn't run the
+role: run it after `site`, from a playbook in your inventory's repository:
+
+```yaml
+---
+- ansible.builtin.import_playbook: stardome.sead_node.site
+
+- name: Install the SEAD stack's files
+  hosts: all
+  become: true
+  roles:
+    - role: stardome.sead_node.install
+```
+
+You must set the following variables:
+
+- `install_stack_dir`, the same path as `gateway_tls_stack_dir`, and
+  `install_key_dir`, the same path as `directories_key_dir`.
+- `install_org_id` and `install_org_public_key`, the org's ID and public key.
+- `install_edge_id`, the edge's ID, and `install_gossip_advertise`, the
+  multiaddr that other nodes reach the host's gossip on. Each host has its own.
+- The secrets `install_org_signing_key`, `install_edge_signing_key`,
+  `install_sead_auth_secret` and `install_gateway_metrics_token`. Read each
+  from your password manager, as [Private inventory](#private-inventory) shows.
+  Each host has its own `install_edge_signing_key`.
+
+For the other variables, such as the gossip peers, see
+[`roles/install/meta/argument_specs.yml`](roles/install/meta/argument_specs.yml).
+
 ## Variables
 
 Each role lists the variables that it reads in its `meta/argument_specs.yml`.

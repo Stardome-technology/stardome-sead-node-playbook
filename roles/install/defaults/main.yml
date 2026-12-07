@@ -1,0 +1,57 @@
+---
+# The SEAD stack's files on a host the site playbook prepared. The role writes
+# into directories the directories and gateway_tls roles create, and creates
+# none of its own.
+
+# The stardome-sead commit whose Compose files the role installs, a full SHA.
+# It moves by hand, since each move is a choice of what the node runs.
+install_sead_ref: 47e799c2789c2ad9c9f0a5f5684ed972fbcd846e
+
+# Required: the node stack's directory on the host, which must exist. The role
+# writes the Compose files and .env there, and the gateway's secrets in its
+# secrets/ directory.
+# install_stack_dir:
+
+# Required: the directory that holds edge-service's key files, the same path
+# as directories_key_dir.
+# install_key_dir:
+
+# The stack's Compose project name. Set another one when another clone of the
+# stack runs on the same host.
+install_compose_project_name: stardome-sead
+
+# Required: the org's ID and this edge's ID, each 64 hex digits.
+# install_org_id:
+# install_edge_id:
+
+# Required: the multiaddr other nodes reach this node's gossip on, such as
+# /ip4/<public address>/tcp/31002.
+# install_gossip_advertise:
+
+# The org IDs whose events gossip-node observes, and the multiaddrs of the
+# peers it bootstraps from.
+install_gossip_observe_orgs: []
+install_gossip_bootstrap: []
+
+# Required: the org's public key, in hex.
+# install_org_public_key:
+
+# Required, and secrets: the org's signing key and this edge's signing key, in
+# hex. The org signing key goes on every host the role runs on, so run it only
+# on the org's edge hosts.
+# install_org_signing_key:
+# install_edge_signing_key:
+
+# Required, and secrets: the gateway's auth secret and its metrics token, such
+# as each a value of openssl rand -hex 32.
+# install_sead_auth_secret:
+# install_gateway_metrics_token:
+
+# The owner and group of the key files and the gateway's secret files: the
+# user the stack's images run as.
+install_container_uid: 10001
+install_container_gid: 10001
+
+# Whether tasks that handle a key or secret hide their output. Set it to false
+# only as an extra variable for one troubleshooting run on your machine.
+install_no_log: "{{ sead_node_no_log | default(true) }}"

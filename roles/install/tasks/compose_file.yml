@@ -1,0 +1,22 @@
+---
+# Installs one Compose file, __install_compose_file, from the pinned ref. One
+# file per include keeps copy's own message, which names a missing stack
+# directory, where a loop would report only that an item failed.
+#
+# uri reads the file even under --check, since it changes nothing, so copy
+# can report whether the file would change.
+- name: Read the Compose file at the pinned ref, {{ __install_compose_file }}
+  ansible.builtin.uri:
+    url: "{{ __install_raw_base }}/{{ install_sead_ref }}/{{ __install_compose_file }}"
+    return_content: true
+  register: __install_fetched
+  check_mode: false
+  changed_when: false
+
+- name: Install the Compose file {{ __install_compose_file }}
+  ansible.builtin.copy:
+    content: "{{ __install_fetched.content }}"
+    dest: "{{ install_stack_dir }}/{{ __install_compose_file }}"
+    owner: root
+    group: root
+    mode: "0644"

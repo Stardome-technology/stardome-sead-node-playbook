@@ -1,0 +1,10 @@
+---
+# Where the role reads the stack's Compose files, and which it installs: the
+# base file and the overlay that runs the published images.
+__install_raw_base: https://raw.githubusercontent.com/Stardome-technology/stardome-sead
+__install_compose_files:
+  - compose.yaml
+  - compose.production.yaml
+
+# Where the gateway's container mounts the stack's secrets/ directory.
+__install_gateway_certs: /etc/gateway/certs
