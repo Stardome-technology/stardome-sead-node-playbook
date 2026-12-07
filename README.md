@@ -33,6 +33,11 @@ in it. Copy `examples/group_vars/example.yml` into the inventory's
 ansible-playbook -i inventory.yml stardome.sead_node.site
 ```
 
+Don't run the playbook with `--check` on a host that it hasn't prepared yet.
+Some tasks need what earlier tasks install, such as Docker's apt repository,
+so the dry run fails. After the first run, `--check` reports what a run would
+change.
+
 ## Private inventory
 
 Keep your inventory in a private Git repository of plain YAML files. Keep one
@@ -332,6 +337,10 @@ group that the gateway's image runs as. To use another group, set
   stack's `gateway` service, because the gateway loads its certificate only
   when it starts. If the stack's directory has no `compose.yaml`, the hook
   skips the restart and logs a warning.
+  The restart also needs the stack's `.env` file, because Compose reads the
+  required variables of every service in `compose.yaml`. Without `.env`, the
+  hook installs the new files but can't restart the gateway, and certbot logs
+  the error.
 
 With `acme_http01`, the node's domain must point at the host, and port 80 must
 stay open to the internet, because certbot uses it for each renewal.
