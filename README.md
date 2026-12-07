@@ -341,6 +341,17 @@ group that the gateway's image runs as. To use another group, set
   required variables of every service in `compose.yaml`. Without `.env`, the
   hook installs the new files but can't restart the gateway, and certbot logs
   the error.
+  The SEAD stack's `compose.yaml` names its Compose project `stardome-sead`, so
+  two clones of the stack on one host share one project: `docker compose up` in
+  one clone replaces the other clone's containers, and the hook restarts
+  whichever `gateway` container the project holds. If the host holds another
+  clone of the SEAD stack, running or not, set `COMPOSE_PROJECT_NAME` to a
+  different name in the `.env` of a clone that hasn't run yet, before its first
+  `docker compose up`. If both clones have already run, they share one set of
+  containers and named volumes, and Compose doesn't move them to a new project
+  name: run `docker compose down`, which stops the shared containers, then set
+  the name in one clone. That clone starts on new named volumes, and the other
+  clone keeps the existing ones.
 
 With `acme_http01`, the node's domain must point at the host, and port 80 must
 stay open to the internet, because certbot uses it for each renewal.
