@@ -91,8 +91,90 @@ APT_FLAGS = -y -qq $(if $(APT_ARCHIVES),-o Dir::Cache::Archives="$$APT_ARCHIVES"
 SECRET_SCAN_FLAGS = $(if $(SECRET_SCAN_RANGE),git --log-opts="$$SECRET_SCAN_RANGE",git --pre-commit --staged) \
 	--config .betterleaks.toml --redact --exit-code 2 --report-format json --report-path -
 
-.PHONY: FORCE fmt gitignore hooks install-libvirt install-vagrant lint pr-title scenarios \
-	secret-scan test
+# The shell test that a scenario needs the SEAD_CI_KEYS secret, which it
+# declares by naming ci_sead_keys in its molecule.yml. The shell reads ROLE from
+# the environment, so Make never pastes it into the command.
+CI_KEYS_NEEDED = grep -q -w ci_sead_keys "molecule/$$ROLE/molecule.yml"
+
+# The fields of SEAD_CI_KEYS that hold a secret key, which CI masks and the log
+# check searches for.
+CI_KEYS_SECRET_FIELDS := org_secret_key edge_secret_key
+
+# Prints the value of the SEAD_CI_KEYS field named by $$field, or nothing. yq's
+# errors go to /dev/null, since they could quote part of the secret.
+CI_KEYS_FIELD = printf '%s' "$$SEAD_CI_KEYS" | \
+	.tools/yq --input-format json --unwrapScalar ".$$field // \"\"" 2> /dev/null || true
+
+.PHONY: FORCE ci-keys-check ci-keys-mask ci-keys-needed fmt gitignore hooks install-libvirt \
+	install-vagrant lint pr-title scenarios secret-scan test
+
+# Fails when the file LOG names is missing or empty, or holds a secret key from
+# SEAD_CI_KEYS, naming the field and never the value. CI runs it on the saved
+# verbose output of a scenario that needs the secret, where a mask would hide a
+# leaked key in the job log. With SEAD_CI_KEYS empty, as on a pull request from
+# a fork, it searches for nothing, since an empty pattern matches every line.
+# The shell reads LOG from the environment, so Make never pastes it into the
+# command.
+ci-keys-check: .tools/yq
+	$(if $(LOG),,$(error Set LOG to the file to search, such as make ci-keys-check LOG=molecule.log))
+	@set -e; \
+	if [ ! -s "$$LOG" ]; then \
+		printf '%s: missing or empty, so there is no output to search\n' "$$LOG" >&2; \
+		exit 1; \
+	fi; \
+	if [ -z "$$SEAD_CI_KEYS" ]; then \
+		printf 'SEAD_CI_KEYS is empty: no key to search for\n'; \
+		exit 0; \
+	fi; \
+	fail=0; \
+	for field in $(CI_KEYS_SECRET_FIELDS); do \
+		value=$$($(CI_KEYS_FIELD)); \
+		if [ -z "$$value" ]; then \
+			printf 'SEAD_CI_KEYS: %s is missing\n' "$$field" >&2; \
+			fail=1; \
+			continue; \
+		fi; \
+		status=0; \
+		grep -q -F -e "$$value" "$$LOG" || status=$$?; \
+		case "$$status" in \
+			0) printf '%s: found in %s\n' "$$field" "$$LOG" >&2; fail=1 ;; \
+			1) printf '%s: not in %s\n' "$$field" "$$LOG" ;; \
+			*) printf 'grep failed with status %s\n' "$$status" >&2; fail=1 ;; \
+		esac; \
+	done; \
+	exit "$$fail"
+
+# Prints a GitHub Actions mask for each secret key in SEAD_CI_KEYS, since
+# GitHub masks only a secret's whole value, not a key inside it. Fails, naming
+# the field, when one is missing or shorter than 64 characters. With
+# SEAD_CI_KEYS empty and SEAD_CI_KEYS_REQUIRED not true, as on a pull request
+# from a fork, it has nothing to mask.
+ci-keys-mask: .tools/yq
+	@set -e; \
+	if [ -z "$$SEAD_CI_KEYS" ] && [ "$$SEAD_CI_KEYS_REQUIRED" != true ]; then \
+		printf 'SEAD_CI_KEYS is empty: nothing to mask\n'; \
+		exit 0; \
+	fi; \
+	for field in $(CI_KEYS_SECRET_FIELDS); do \
+		value=$$($(CI_KEYS_FIELD)); \
+		if [ "$${#value}" -lt 64 ]; then \
+			printf 'SEAD_CI_KEYS: %s is missing or shorter than 64 characters\n' "$$field" >&2; \
+			exit 1; \
+		fi; \
+		printf '::add-mask::%s\n' "$$value"; \
+	done
+
+# Prints true when the scenario that ROLE names needs the SEAD_CI_KEYS secret,
+# and false otherwise, for CI to pass the secret only to the steps that need it.
+ci-keys-needed:
+	$(if $(ROLE),,$(error Set ROLE to a scenario under molecule/, such as make ci-keys-needed ROLE=install))
+	@set -e; \
+	if [ ! -f "molecule/$$ROLE/molecule.yml" ]; then \
+		printf 'molecule/%s/molecule.yml: no such scenario\n' "$$ROLE" >&2; \
+		exit 1; \
+	fi; \
+	if $(CI_KEYS_NEEDED); then echo true; else echo false; fi
+
 
 # Formats the YAML files that Git tracks with ansible-lint's fixes. Read the
 # diff: the fixes can change more than formatting.
@@ -255,15 +337,29 @@ secret-scan: .tools/betterleaks
 # ROLE=directories`, after checking that the installed Vagrant is the pinned
 # one. The shell reads ROLE from the environment, so Make never pastes it into
 # the command.
+#
+# A scenario that needs the SEAD_CI_KEYS secret is skipped when SEAD_CI_KEYS is
+# empty, since GitHub passes no secrets to a pull request from a fork, and such
+# a pull request still gets a passing run. With SEAD_CI_KEYS_REQUIRED true, as
+# CI sets it on every other run, an empty SEAD_CI_KEYS fails the scenario
+# instead. The skip goes once no scenario needs a secret.
 test:
 	$(if $(ROLE),,$(error Set ROLE to a scenario under molecule/, such as make test ROLE=directories))
 	$(if $(VAGRANT_PROVIDER),,$(error make test runs only on macOS and Linux))
 	@set -e; \
+	if [ -z "$$SEAD_CI_KEYS" ] && $(CI_KEYS_NEEDED); then \
+		if [ "$$SEAD_CI_KEYS_REQUIRED" = true ]; then \
+			printf 'The %s scenario needs the SEAD_CI_KEYS secret, and SEAD_CI_KEYS is empty\n' "$$ROLE" >&2; \
+			exit 1; \
+		fi; \
+		printf 'Skipping the %s scenario: it needs the SEAD_CI_KEYS secret, and SEAD_CI_KEYS is empty\n' "$$ROLE"; \
+		exit 0; \
+	fi; \
 	found=$$(vagrant --version 2>/dev/null || printf 'no Vagrant'); \
 	if [ "$$found" != 'Vagrant $(VAGRANT_VERSION)' ]; then \
 		printf 'make test needs Vagrant $(VAGRANT_VERSION), the pinned version; found: %s\n' "$$found" >&2; \
 		exit 1; \
-	fi
+	fi; \
 	VAGRANT_DEFAULT_PROVIDER='$(VAGRANT_PROVIDER)' uv run --locked molecule test --scenario-name "$$ROLE"
 
 # Records the pinned version and SHA-256, and changes only when they change, so
