@@ -1,0 +1,14 @@
+---
+# Prepares the host as the site playbook would for the install role: Docker
+# Engine, the key-file directory and the gateway's TLS pair, which must be in
+# secrets/ before the install role runs. The firewall is left out, since
+# nothing in the scenario reaches the stack from outside.
+- name: Converge
+  hosts: all
+  gather_facts: false
+  become: true
+  roles:
+    - role: docker
+    - role: directories
+    - role: gateway_tls
+    - role: install

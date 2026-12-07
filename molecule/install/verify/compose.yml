@@ -1,0 +1,91 @@
+---
+# Checks what Compose resolves from the stack's directory, as an operator's
+# docker compose command there would: that .env sets every variable the pinned
+# files require, the project name, the paths of edge-service's key files, and
+# the gateway's secrets passed as files, not inline. The edge profile adds
+# edge-service and its secrets to the resolved stack. Each read fails softly,
+# so a missing file fails its checks instead of the play.
+#
+# No module of ansible-core reads a Compose project, so docker compose runs.
+- name: Check that Compose resolves the stack
+  ansible.builtin.command:
+    argv: [docker, compose, config, --quiet]
+    chdir: "{{ verify_install_dir }}"
+  register: verify_install_quiet
+  changed_when: false
+  failed_when: false
+
+- name: Read the stack as Compose resolves it
+  ansible.builtin.command:
+    argv: [docker, compose, config, --format, json]
+    chdir: "{{ verify_install_dir }}"
+  register: verify_install_config
+  changed_when: false
+  failed_when: false
+
+- name: Read the stack with the edge profile as Compose resolves it
+  ansible.builtin.command:
+    argv: [docker, compose, --profile, edge, config, --format, json]
+    chdir: "{{ verify_install_dir }}"
+  register: verify_install_edge_config
+  changed_when: false
+  failed_when: false
+
+- name: Keep the resolved stacks and the gateway's environment
+  ansible.builtin.set_fact:
+    verify_install_stack: >-
+      {{ verify_install_config.stdout | default('', true)
+        | default('{}', true) | from_json }}
+    verify_install_edge_secrets: >-
+      {{ (verify_install_edge_config.stdout | default('', true)
+        | default('{}', true) | from_json).secrets | default({}) }}
+
+- name: Record the check that Compose resolves the stack
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_check: >-
+      Compose resolves the stack in {{ verify_install_dir }}: .env sets every
+      variable the pinned Compose files require
+    verify_ok: "{{ verify_install_quiet.rc == 0 }}"
+
+- name: Record the project name check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_check: >-
+      Compose's project name is the inventory's install_compose_project_name,
+      {{ install_compose_project_name }}
+    verify_ok: >-
+      {{ verify_install_stack.name | default('') == install_compose_project_name }}
+
+- name: Record the key files' paths check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_check: >-
+      Compose gives edge-service's three secrets the key files in
+      {{ install_key_dir }}
+    verify_ok: >-
+      {{ verify_install_edge_secrets | length == 3
+        and verify_install_edge_secrets.edge_signing_key.file | default('')
+          == install_key_dir ~ '/edge_signing_key.hex'
+        and verify_install_edge_secrets.org_signing_key.file | default('')
+          == install_key_dir ~ '/org_signing_key.hex'
+        and verify_install_edge_secrets.org_public_key.file | default('')
+          == install_key_dir ~ '/org_public_key.hex' }}
+
+- name: Record the gateway secrets check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_install_env: >-
+      {{ verify_install_stack.services.gateway.environment | default({}) }}
+    verify_install_certs: /etc/gateway/certs
+    verify_check: >-
+      Compose gives the gateway its auth secret and metrics token as files in
+      {{ verify_install_certs }}, with neither set inline
+    verify_ok: >-
+      {{ verify_install_env.SEAD_AUTH_SECRET_FILE | default('')
+          == verify_install_certs ~ '/sead_auth_secret'
+        and verify_install_env.SEAD_AUTH_SECRET | default('')
+          == verify_install_certs ~ '/sead_auth_secret'
+        and verify_install_env.GATEWAY_METRICS_TOKEN_FILE | default('')
+          == verify_install_certs ~ '/gateway_metrics_token'
+        and verify_install_env.GATEWAY_METRICS_TOKEN | default('x') == '' }}

@@ -1,0 +1,30 @@
+---
+# The install role's scenario. Every other setting comes from
+# .config/molecule/config.yml. The inventory sets what the docker, directories,
+# gateway_tls and install roles require, as an integrator's inventory would.
+# The org's keys and IDs come from ci_sead_keys, the throwaway org that the
+# SEAD_CI_KEYS secret holds, so naming ci_sead_keys here tells make test and CI
+# that the scenario needs that secret. The gateway's secrets and the stand-in
+# TLS pair are fixed fakes, since nothing reads them before the stack starts.
+scenario:
+  name: install
+
+provisioner:
+  inventory:
+    group_vars:
+      all:
+        directories_key_dir: /opt/stardome-sead/keys
+        gateway_tls_stack_dir: /opt/stardome-sead
+        gateway_tls_cert: stand-in certificate for the install scenario
+        gateway_tls_key: stand-in key for the install scenario
+        install_stack_dir: /opt/stardome-sead
+        install_key_dir: /opt/stardome-sead/keys
+        install_compose_project_name: sead-molecule
+        install_org_id: "{{ ci_sead_keys.org_id }}"
+        install_edge_id: "{{ ci_sead_keys.edge_id }}"
+        install_gossip_advertise: /ip4/192.0.2.10/tcp/31002
+        install_org_public_key: "{{ ci_sead_keys.org_public_key }}"
+        install_org_signing_key: "{{ ci_sead_keys.org_secret_key }}"
+        install_edge_signing_key: "{{ ci_sead_keys.edge_secret_key }}"
+        install_sead_auth_secret: "{{ '5ead0a17' * 8 }}"
+        install_gateway_metrics_token: "{{ '3e7c5701' * 8 }}"
