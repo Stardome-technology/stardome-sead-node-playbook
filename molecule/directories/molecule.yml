@@ -1,7 +1,9 @@
 ---
 # The directories role's scenario. Every other setting comes from
 # .config/molecule/config.yml. The inventory sets the one variable the role
-# requires, as an integrator's inventory would.
+# requires, as an integrator's inventory would, and puts the backup directory
+# under /srv/operator, a parent the converge creates under another owner first,
+# so verify can check that the role leaves an existing parent unchanged.
 scenario:
   name: directories
 
@@ -10,3 +12,4 @@ provisioner:
     group_vars:
       all:
         directories_key_dir: /opt/stardome-sead/keys
+        directories_backup_dir: /srv/operator/sead-backups
