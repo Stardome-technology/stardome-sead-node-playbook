@@ -14,7 +14,11 @@ for entry in sead_core_data/sead.db edge_data/edge.db pin_data/pin-service.db so
     echo "$file - absent"
     continue
   fi
-  for table in $(sqlite3 -readonly "$db" "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name;"); do
-    echo "$file $table $(sqlite3 -readonly "$db" "SELECT count(*) FROM \"$table\";")"
+  # Assigned first, since set -e ignores a failure inside an argument. The
+  # timeout waits out a service's write lock instead of failing at once.
+  tables="$(sqlite3 -cmd '.timeout 5000' -readonly "$db" "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name;")"
+  for table in $tables; do
+    rows="$(sqlite3 -cmd '.timeout 5000' -readonly "$db" "SELECT count(*) FROM \"$table\";")"
+    echo "$file $table $rows"
   done
 done

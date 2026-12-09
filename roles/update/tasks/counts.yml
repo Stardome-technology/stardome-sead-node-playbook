@@ -7,13 +7,18 @@
   register: __update_counts
   changed_when: false
 
+# script runs under a terminal, which ends each line with CRLF. The file is
+# written with LF, as the rollback runbook's own counts are, so its diff
+# compares them line by line.
 - name: Write {{ __update_counts_file }}
   ansible.builtin.copy:
-    content: "{{ __update_counts.stdout }}"
+    content: "{{ __update_counts.stdout_lines | join(__update_nl) }}\n"
     dest: "{{ __update_backup }}/{{ __update_counts_file }}"
     owner: root
     group: root
     mode: "0644"
+  vars:
+    __update_nl: "\n"
 
 - name: Keep the counts of {{ __update_counts_file }}
   ansible.builtin.set_fact:

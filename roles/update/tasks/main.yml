@@ -80,14 +80,29 @@
     update_cache: true
     install_recommends: false
 
+- name: Create a directory for the backup script
+  ansible.builtin.tempfile:
+    state: directory
+    prefix: sead-update.
+  register: __update_tmp
+
+# The update's own tasks change the node: the backup, the pull and the install.
+# tempfile doesn't run in check mode, whether --check or the task keyword sets
+# it, so the run reports the pending update there and stops before them.
+- name: Report the pending update in check mode
+  ansible.builtin.debug:
+    msg: >-
+      An update to stardome-sead {{ __update_ref }} is pending. Check mode
+      stops before the backup.
+  changed_when: true
+  when: __update_tmp is skipped
+
+- name: Stop in check mode
+  ansible.builtin.meta: end_role
+  when: __update_tmp is skipped
+
 - name: Back up the databases and record the starting point
   block:
-    - name: Create a directory for the backup script
-      ansible.builtin.tempfile:
-        state: directory
-        prefix: sead-update.
-      register: __update_tmp
-
     - name: Download the backup script at the pinned ref
       ansible.builtin.get_url:
         url: "{{ __update_raw_base }}/{{ __update_ref }}/scripts/{{ item }}"
