@@ -25,6 +25,18 @@ ansible:
     prepare: ../shared/prepare.yml
     destroy: ../shared/destroy.yml
 
+# ci_sead_keys is the throwaway org's keys and IDs, which CI passes as the JSON
+# object in SEAD_CI_KEYS, or an empty object when it is unset. Ansible
+# templates it only when a scenario uses it, and a scenario that names it in
+# its molecule.yml needs the secret.
+provisioner:
+  inventory:
+    group_vars:
+      all:
+        ci_sead_keys: >-
+          {{ lookup('ansible.builtin.env', 'SEAD_CI_KEYS')
+            | default('{}', true) | from_json }}
+
 verifier:
   name: ansible
 

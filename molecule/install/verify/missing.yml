@@ -1,0 +1,37 @@
+---
+# Checks that the role rejects a stack directory that doesn't exist, such as
+# a typo in the inventory, with a message that names it, and creates nothing
+# there. The Compose file checks are its positive control. A dynamic include
+# passes neither ignore_errors nor register to the role's tasks, so rescue
+# catches the failure and keeps its message.
+- name: Run the role with a stack directory that doesn't exist
+  block:
+    - name: Run the role with the missing directory
+      ansible.builtin.include_role:
+        name: install
+      vars:
+        install_stack_dir: /opt/no-such-stack
+
+    - name: Keep that the role didn't fail
+      ansible.builtin.set_fact:
+        verify_install_missing_msg: ""
+  rescue:
+    - name: Keep the failure's message
+      ansible.builtin.set_fact:
+        verify_install_missing_msg: >-
+          {{ ansible_failed_result.msg | default('failed with no message') }}
+
+- name: Read the missing stack directory
+  ansible.builtin.stat:
+    path: /opt/no-such-stack
+  register: verify_install_missing_stat
+
+- name: Record the missing directory check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_check: >-
+      A stack directory that doesn't exist fails the role with a message
+      naming it, and the role creates nothing there
+    verify_ok: >-
+      {{ verify_install_missing_msg is search('/opt/no-such-stack')
+        and not verify_install_missing_stat.stat.exists }}

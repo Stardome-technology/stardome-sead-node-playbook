@@ -1,0 +1,49 @@
+---
+# The stack's directory, keys/ and secrets/ come from the directories and
+# gateway_tls roles. A missing one fails the first copy into it, with a
+# message that names it.
+- name: Install the stack's Compose files
+  ansible.builtin.include_tasks: compose_file.yml
+  loop: "{{ __install_compose_files }}"
+  loop_control:
+    loop_var: __install_compose_file
+
+- name: Write the stack's .env
+  ansible.builtin.template:
+    src: env.j2
+    dest: "{{ install_stack_dir }}/.env"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Write the gateway's secret files
+  ansible.builtin.copy:
+    content: "{{ item.value }}\n"
+    dest: "{{ install_stack_dir }}/secrets/{{ item.name }}"
+    owner: "{{ install_container_uid }}"
+    group: "{{ install_container_gid }}"
+    mode: "0400"
+  loop:
+    - name: sead_auth_secret
+      value: "{{ install_sead_auth_secret }}"
+    - name: gateway_metrics_token
+      value: "{{ install_gateway_metrics_token }}"
+  no_log: "{{ install_no_log }}"
+  diff: false
+
+- name: Write edge-service's key files
+  ansible.builtin.copy:
+    content: "{{ item.value }}\n"
+    dest: "{{ install_key_dir }}/{{ item.name }}"
+    owner: "{{ install_container_uid }}"
+    group: "{{ install_container_gid }}"
+    mode: "0400"
+  loop:
+    - name: edge_signing_key.hex
+      value: "{{ install_edge_signing_key }}"
+    - name: org_signing_key.hex
+      value: "{{ install_org_signing_key }}"
+    - name: org_public_key.hex
+      value: "{{ install_org_public_key }}"
+  no_log: "{{ install_no_log }}"
+  diff: false

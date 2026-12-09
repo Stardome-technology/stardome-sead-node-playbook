@@ -61,6 +61,13 @@ jobs:
         scenario: ${{ fromJSON(needs.scenarios.outputs.names) }}
     env:
       APT_ARCHIVES: ${{ github.workspace }}/.cache/apt
+      # GitHub passes no secrets to a pull request from a fork, so make test
+      # skips each scenario that needs SEAD_CI_KEYS there; on every other run
+      # the secret is required, and a missing one fails the scenario. Goes once
+      # no scenario needs a secret.
+      SEAD_CI_KEYS_REQUIRED: >-
+        ${{ github.event_name != 'pull_request'
+        || github.event.pull_request.head.repo.full_name == github.repository }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -86,9 +93,38 @@ jobs:
           path: ~/.vagrant.d/boxes
           key: box-${{ hashFiles('molecule/shared/box-catalog.json') }}
       - run: make install-libvirt install-vagrant
-      - run: make test ROLE="$SCENARIO"
+      # A step's `if` can't read secrets, so this step's output decides which
+      # steps get SEAD_CI_KEYS.
+      - id: keys
+        run: |
+          needed=$(make --no-print-directory ci-keys-needed ROLE="$SCENARIO")
+          printf 'needed=%s\n' "$needed" >> "$GITHUB_OUTPUT"
         env:
           SCENARIO: ${{ matrix.scenario }}
+      - if: steps.keys.outputs.needed == 'false'
+        run: make test ROLE="$SCENARIO"
+        env:
+          SCENARIO: ${{ matrix.scenario }}
+      # For a scenario that needs SEAD_CI_KEYS: masks each secret key, runs
+      # the scenario with Ansible at -v and saves its output, then searches
+      # that output for each key, even after a failed run.
+      - if: steps.keys.outputs.needed == 'true'
+        run: make ci-keys-mask
+        env:
+          SEAD_CI_KEYS: ${{ secrets.SEAD_CI_KEYS }}
+      - if: steps.keys.outputs.needed == 'true'
+        shell: bash
+        run: |
+          set -o pipefail
+          make test ROLE="$SCENARIO" 2>&1 | tee "$RUNNER_TEMP/molecule.log"
+        env:
+          ANSIBLE_VERBOSITY: "1"
+          SCENARIO: ${{ matrix.scenario }}
+          SEAD_CI_KEYS: ${{ secrets.SEAD_CI_KEYS }}
+      - if: ${{ !cancelled() && steps.keys.outputs.needed == 'true' }}
+        run: make ci-keys-check LOG="$RUNNER_TEMP/molecule.log"
+        env:
+          SEAD_CI_KEYS: ${{ secrets.SEAD_CI_KEYS }}
 
   # The ruleset requires this one job, which passes only when every scenario
   # passed, since a matrix reports one check per scenario.

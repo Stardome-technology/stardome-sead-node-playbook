@@ -1,0 +1,34 @@
+---
+# Checks that a Compose file in the stack's directory is the one at the pinned
+# ref in the stardome-sead repository, read from GitHub on the controller.
+# Takes verify_install_file, the file's name. It checks the content only: the
+# file's owner and mode are the role's own choice, not part of what it
+# guarantees.
+- name: Read the Compose file
+  ansible.builtin.slurp:
+    path: "{{ verify_install_dir }}/{{ verify_install_file }}"
+  register: verify_install_fetched
+  failed_when: false
+
+# A module, not the url lookup: on macOS the lookup crashes in the forked
+# worker, while a module runs in a process of its own. The play's become is
+# for the instance, not the controller.
+- name: Read the Compose file at the pinned ref from GitHub
+  ansible.builtin.uri:
+    url: >-
+      https://raw.githubusercontent.com/Stardome-technology/stardome-sead/{{
+      verify_install_ref }}/{{ verify_install_file }}
+    return_content: true
+  register: verify_install_pinned
+  delegate_to: localhost
+  become: false
+
+- name: Record the Compose file check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_check: >-
+      {{ verify_install_dir }}/{{ verify_install_file }} is the file at
+      stardome-sead {{ verify_install_ref }}
+    verify_ok: >-
+      {{ (verify_install_fetched.content | default('') | b64decode)
+        == verify_install_pinned.content }}
