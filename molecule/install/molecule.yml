@@ -4,8 +4,12 @@
 # gateway_tls and install roles require, as an integrator's inventory would.
 # The org's keys and IDs come from ci_sead_keys, the throwaway org that the
 # SEAD_CI_KEYS secret holds, so naming ci_sead_keys here tells make test and CI
-# that the scenario needs that secret. The gateway's secrets and the stand-in
-# TLS pair are fixed fakes, since nothing reads them before the stack starts.
+# that the scenario needs that secret. The gateway's secrets are fixed fakes,
+# and its TLS pair is the gateway_tls scenario's first test pair, since the
+# gateway serves it once the stack starts. pin-service gets an IPFS endpoint
+# that resolves nowhere, so the scenario never reaches the production one, and
+# gossip-node a non-default identity directory, so the stack can only find it
+# through .env.
 scenario:
   name: install
 
@@ -14,12 +18,21 @@ provisioner:
     group_vars:
       all:
         directories_key_dir: /opt/stardome-sead/keys
+        directories_gossip_identity_dir: /var/lib/sead-molecule/gossip-keys
         gateway_tls_stack_dir: /opt/stardome-sead
-        gateway_tls_cert: stand-in certificate for the install scenario
-        gateway_tls_key: stand-in key for the install scenario
+        gateway_tls_cert: >-
+          {{ lookup('ansible.builtin.file',
+            lookup('ansible.builtin.env', 'MOLECULE_SCENARIO_DIRECTORY')
+            ~ '/../gateway_tls/files/first.crt') }}
+        gateway_tls_key: >-
+          {{ lookup('ansible.builtin.file',
+            lookup('ansible.builtin.env', 'MOLECULE_SCENARIO_DIRECTORY')
+            ~ '/../gateway_tls/files/first.key') }}
         install_stack_dir: /opt/stardome-sead
         install_key_dir: /opt/stardome-sead/keys
         install_compose_project_name: sead-molecule
+        install_gossip_identity_dir: /var/lib/sead-molecule/gossip-keys
+        install_ipfs_api_base_url: https://ipfs.invalid
         install_org_id: "{{ ci_sead_keys.org_id }}"
         install_edge_id: "{{ ci_sead_keys.edge_id }}"
         install_gossip_advertise: /ip4/192.0.2.10/tcp/31002
