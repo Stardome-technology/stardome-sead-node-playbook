@@ -3,11 +3,11 @@
 # end, so one run reports each failed check with its own message instead of
 # stopping at the first. The first checks read the node as the converge's
 # remove run left it. The stack is then installed again for the refusals,
-# which run the role with other inputs: with neither gate input, then while
-# another project's container uses edge_data, then, as that refusal's
-# positive control, with that container gone and the revocation accepted. It
-# runs as root, since only root and the containers' user can read the key
-# files.
+# which run the role with other inputs: with neither gate input, then with a
+# line in .env it can't read, then while another project's container uses
+# edge_data, then, as that refusal's positive control, with that container
+# gone and the revocation accepted. It runs as root, since only root and the
+# containers' user can read the key files.
 - name: Verify
   hosts: all
   gather_facts: false
@@ -68,6 +68,9 @@
 
     - name: With neither gate input, the role fails and removes nothing
       ansible.builtin.include_tasks: verify/ungated.yml
+
+    - name: With a line in .env it can't read, the role fails naming the line
+      ansible.builtin.include_tasks: verify/unreadable.yml
 
     - name: While another project uses edge_data, the role fails naming its container
       ansible.builtin.include_tasks: verify/shared.yml

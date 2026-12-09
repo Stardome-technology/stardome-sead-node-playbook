@@ -1,0 +1,89 @@
+---
+# Checks that the role, given a .env with a line that isn't NAME='value', as a
+# hand edit can leave, fails naming that line's number, not its value, and
+# removes nothing: every container, volume and key or secret file of the node
+# before the run is still there after it. The converge's run, on the .env the
+# install role wrote, is its positive control. The check puts .env back as it
+# was, then installs the stack again, so the refusals that follow run on the
+# install role's .env and have a node even when this run removed it. A dynamic
+# include passes neither ignore_errors nor register to the role's tasks, so
+# rescue catches the failure and keeps its message.
+- name: Read what the node holds before the run
+  ansible.builtin.include_tasks: state.yml
+
+- name: Keep what the node holds before the run
+  ansible.builtin.set_fact:
+    verify_remove_before: "{{ verify_remove_state }}"
+
+- name: Keep a copy of the install role's .env
+  ansible.builtin.copy:
+    src: "{{ remove_stack_dir }}/.env"
+    dest: "{{ remove_stack_dir }}/.env.verify"
+    remote_src: true
+    mode: preserve
+
+- name: Add a line that isn't NAME='value' to .env
+  ansible.builtin.lineinfile:
+    path: "{{ remove_stack_dir }}/.env"
+    line: export VERIFY_HAND_EDIT=unquoted-value
+
+- name: Read .env as the role will
+  ansible.builtin.slurp:
+    path: "{{ remove_stack_dir }}/.env"
+  register: verify_remove_unreadable_env
+
+- name: Run the role on that .env
+  block:
+    - name: Run the role with remove_demo_org true
+      ansible.builtin.include_role:
+        name: remove
+
+    - name: Keep that the role didn't fail
+      ansible.builtin.set_fact:
+        verify_remove_unreadable_msg: ""
+  rescue:
+    - name: Keep the failure's message
+      ansible.builtin.set_fact:
+        verify_remove_unreadable_msg: >-
+          {{ ansible_failed_result.msg | default('failed with no message') }}
+
+- name: Read what the node holds after the run
+  ansible.builtin.include_tasks: state.yml
+
+- name: Put the install role's .env back
+  ansible.builtin.copy:
+    src: "{{ remove_stack_dir }}/.env.verify"
+    dest: "{{ remove_stack_dir }}/.env"
+    remote_src: true
+    mode: preserve
+
+- name: Delete the copy
+  ansible.builtin.file:
+    path: "{{ remove_stack_dir }}/.env.verify"
+    state: absent
+
+- name: Record the unreadable .env check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_remove_bad_line: >-
+      {{ (verify_remove_unreadable_env.content | b64decode).splitlines()
+        | length }}
+    verify_check: >-
+      With a line in .env that isn't NAME='value', the role fails naming line
+      {{ verify_remove_bad_line }} and not its value, and the node's
+      containers, volumes, key files and secrets stay
+    verify_ok: >-
+      {{ verify_remove_unreadable_msg
+          is search('lines? ([0-9]+, )*' ~ verify_remove_bad_line ~ '([^0-9]|$)')
+        and verify_remove_unreadable_msg is not search('unquoted-value')
+        and verify_remove_before.containers | length > 0
+        and verify_remove_before.edge_data and verify_remove_state.edge_data
+        and verify_remove_before.containers
+          | difference(verify_remove_state.containers) | length == 0
+        and verify_remove_before.volumes
+          | difference(verify_remove_state.volumes) | length == 0
+        and verify_remove_before.files
+          | difference(verify_remove_state.files) | length == 0 }}
+
+- name: Install the stack again, in case the run removed it
+  ansible.builtin.include_tasks: reinstall.yml
