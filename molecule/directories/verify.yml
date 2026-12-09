@@ -3,8 +3,10 @@
 # end, so one run reports each failed check with its own message instead of
 # stopping at the first. The owners and modes are the ones the SEAD stack's
 # containers, which run as 10001:10001, and its backup script, which runs as
-# root, need. It runs as root, since only root can read inside directories
-# of mode 0700 owned by other users.
+# root, need. A parent the role creates is root's, mode 0755, so that every
+# user can reach the directory below it, and a parent that existed before the
+# role ran keeps its owner and mode. It runs as root, since only root can read
+# inside directories of mode 0700 owned by other users.
 - name: Verify
   hosts: all
   gather_facts: false
@@ -32,10 +34,37 @@
       ansible.builtin.include_tasks: ../shared/verify/directory.yml
       vars:
         verify_directory: The backup directory
-        verify_directory_path: /var/backups/sead
+        verify_directory_path: "{{ directories_backup_dir }}"
         verify_directory_owner: 0
         verify_directory_group: 0
         verify_directory_mode: "0700"
+
+    - name: The stack directory, the key-file directory's missing parent, is root's, mode 0755
+      ansible.builtin.include_tasks: ../shared/verify/directory.yml
+      vars:
+        verify_directory: The stack directory, the key-file directory's parent,
+        verify_directory_path: "{{ directories_key_dir | dirname }}"
+        verify_directory_owner: 0
+        verify_directory_group: 0
+        verify_directory_mode: "0755"
+
+    - name: The gossip identity directory's missing parent is root's, mode 0755
+      ansible.builtin.include_tasks: ../shared/verify/directory.yml
+      vars:
+        verify_directory: The gossip identity directory's parent
+        verify_directory_path: /var/lib/sead
+        verify_directory_owner: 0
+        verify_directory_group: 0
+        verify_directory_mode: "0755"
+
+    - name: The backup directory's existing parent keeps its owner and mode
+      ansible.builtin.include_tasks: ../shared/verify/directory.yml
+      vars:
+        verify_directory: The backup directory's parent, which existed before the role ran,
+        verify_directory_path: "{{ directories_backup_dir | dirname }}"
+        verify_directory_owner: 1000
+        verify_directory_group: 1000
+        verify_directory_mode: "0750"
 
     - name: Every check holds
       ansible.builtin.assert:

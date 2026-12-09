@@ -1,7 +1,20 @@
 ---
+# The pre-task creates the backup directory's parent before the role runs, as
+# an operator's own directory, such as a clone of the stack, would exist, so
+# verify can check that the role leaves its owner and mode unchanged. The key
+# file and gossip identity directories' parents are left missing, so verify can
+# check what the role creates them as.
 - name: Converge
   hosts: all
   gather_facts: false
   become: true
+  pre_tasks:
+    - name: Create the backup directory's parent as an operator's directory
+      ansible.builtin.file:
+        path: /srv/operator
+        state: directory
+        owner: 1000
+        group: 1000
+        mode: "0750"
   roles:
     - role: directories
