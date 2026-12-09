@@ -16,7 +16,8 @@ argument_specs:
         owns, the Compose files and the directories.
       - It refuses to run unless C(remove_edge_revocation_accepted) or
         C(remove_demo_org) is true, and refuses, deleting nothing, while a
-        container of another Compose project uses
+        line of C(.env) isn't blank, a comment or C(NAME='value'), or while
+        a container of another Compose project uses
         C(stardome-sead_edge_data).
       - Without C(.env), as on a rerun, it deletes only the key files and
         secrets by their fixed names and C(stardome-sead_edge_data).

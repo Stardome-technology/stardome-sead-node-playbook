@@ -48,6 +48,32 @@
         | map('split', '=', 1)) }}
   when: __remove_env_file.stat.exists
 
+# A line that isn't NAME='value', as a hand edit can leave, would hide a
+# project name or a key file's path from the role, which then deletes .env,
+# the only record of them. Blank lines and comments are fine. The message
+# names the lines by number, not their values.
+- name: Refuse while .env holds a line the role can't read
+  ansible.builtin.assert:
+    that: __remove_unread | length == 0
+    fail_msg: >-
+      Refusing to remove the node: {{ remove_stack_dir }}/.env holds lines
+      that aren't NAME='value', on
+      {{ 'lines' if ',' in __remove_unread else 'line' }}
+      {{ __remove_unread }}. Fix them, or run the install role again to write
+      .env anew. Nothing was deleted.
+    quiet: true
+  vars:
+    __remove_unread: >-
+      {%- set unread = [] -%}
+      {%- for line in (__remove_env_read.content | b64decode).splitlines() -%}
+      {%- if line is not match('\s*(#.*)?$')
+        and line is not match("[A-Z0-9_]+='[^']*'$") -%}
+      {{- unread.append(loop.index | string) or '' -}}
+      {%- endif -%}
+      {%- endfor -%}
+      {{- unread | join(', ') -}}
+  when: __remove_env_file.stat.exists
+
 # Docker reads the containers even under --check, since that changes nothing.
 # --all counts created and stopped containers, which keep the volume in use.
 # No module of ansible-core reads Docker's containers, so docker runs.

@@ -521,6 +521,11 @@ edge-services on one `edge.db` reuse XMSS leaves. See
 [Requirements](#requirements). Remove that container, then run the role
 again.
 
+If a line of `.env` isn't blank, a comment, or `NAME='value'`, the form the
+`install` role writes, the role fails, naming the line by number, and deletes
+nothing, since it can't tell what that line names. Fix the line, or run the
+`install` playbook again to write `.env` anew, then run the role again.
+
 If a run fails partway, run it again: `.env` goes last, so the next run still
 finds what it names. If `.env` is lost, the role can't tell the node's
 containers from another project's, so it fails while any container uses
