@@ -4,9 +4,11 @@
 # gateway_tls and install roles require, as an integrator's inventory would.
 # The org's keys and IDs come from ci_sead_keys, the throwaway org that the
 # SEAD_CI_KEYS secret holds, so naming ci_sead_keys here tells make test and CI
-# that the scenario needs that secret. The gateway's secrets are fixed fakes,
-# and its TLS pair is the gateway_tls scenario's first test pair, since the
-# gateway serves it once the stack starts. pin-service gets an IPFS endpoint
+# that the scenario needs that secret. edge-service's token keys are fixed
+# fakes, since only edge-service reads them and it starts only once the edge
+# is enrolled. The gateway's secrets are fixed fakes too, and its TLS pair is
+# the gateway_tls scenario's first test pair, since the gateway serves it once
+# the stack starts. pin-service gets an IPFS endpoint
 # that resolves nowhere, so the scenario never reaches the production one, and
 # gossip-node a non-default identity directory, so the stack can only find it
 # through .env.
@@ -39,5 +41,7 @@ provisioner:
         install_org_public_key: "{{ ci_sead_keys.org_public_key }}"
         install_org_signing_key: "{{ ci_sead_keys.org_secret_key }}"
         install_edge_signing_key: "{{ ci_sead_keys.edge_secret_key }}"
+        install_token_signing_key: "{{ '70ce5161' * 16 }}"
+        install_token_public_key: "{{ '70ce5b1c' * 8 }}"
         install_sead_auth_secret: "{{ '5ead0a17' * 8 }}"
         install_gateway_metrics_token: "{{ '3e7c5701' * 8 }}"

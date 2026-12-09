@@ -1,0 +1,67 @@
+---
+# Checks that a rerun at a stardome-sead ref from before the token-key
+# cutover, given the org's keys, still starts the stack and writes both org key
+# files with the org's keys, owned by the containers' user, mode 0400. The
+# rerun passes the throwaway org's keys itself, since a ref after the cutover
+# needs no org key in the inventory.
+# The rerun moves the stack to that ref's images, so it runs after the checks
+# that read the converged stack. A dynamic include passes neither
+# ignore_errors nor register to the role's tasks, so rescue catches the
+# failure and keeps it.
+- name: Run the role at a ref from before the cutover
+  block:
+    - name: Run the role with the org's keys at {{ verify_install_old_ref }}
+      ansible.builtin.include_role:
+        name: install
+      vars:
+        install_sead_ref: "{{ verify_install_old_ref }}"
+        install_org_signing_key: "{{ ci_sead_keys.org_secret_key }}"
+        install_org_public_key: "{{ ci_sead_keys.org_public_key }}"
+
+    - name: Keep that the role didn't fail
+      ansible.builtin.set_fact:
+        verify_install_old_ref_ok: true
+  rescue:
+    - name: Keep that the role failed
+      ansible.builtin.set_fact:
+        verify_install_old_ref_ok: false
+
+- name: Read each org key file
+  ansible.builtin.slurp:
+    path: "{{ install_key_dir }}/{{ item }}"
+  register: verify_install_old_ref_read
+  failed_when: false
+  no_log: true
+  loop:
+    - org_signing_key.hex
+    - org_public_key.hex
+
+- name: Read each org key file's owner and mode
+  ansible.builtin.stat:
+    path: "{{ install_key_dir }}/{{ item }}"
+  register: verify_install_old_ref_stat
+  loop:
+    - org_signing_key.hex
+    - org_public_key.hex
+
+- name: Record the old ref check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_install_old_ref_keys:
+      - "{{ ci_sead_keys.org_secret_key }}"
+      - "{{ ci_sead_keys.org_public_key }}"
+    verify_check: >-
+      A rerun at stardome-sead {{ verify_install_old_ref }}, given the org's
+      keys, starts the stack and writes org_signing_key.hex and
+      org_public_key.hex in {{ install_key_dir }} with the org's keys, owned
+      10001:10001 with mode 0400
+    verify_ok: >-
+      {{ verify_install_old_ref_ok
+        and (verify_install_old_ref_read.results
+          | map(attribute='content', default='') | map('b64decode')
+          | map('trim') | list) == verify_install_old_ref_keys
+        and verify_install_old_ref_stat.results
+          | map(attribute='stat') | selectattr('isreg', 'defined')
+          | selectattr('isreg') | selectattr('uid', '==', 10001)
+          | selectattr('gid', '==', 10001) | selectattr('mode', '==', '0400')
+          | list | length == 2 }}
