@@ -30,9 +30,9 @@
       {{- missing.append(result.item.path) or '' -}}
       {%- endif -%}
       {%- endfor -%}
-      {{- missing -}}
+      {{- missing | join(', ') -}}
     verify_check: >-
       compose.yaml, compose.production.yaml, secrets/, the key-file directory
       and the gossip identity directory stay; missing:
-      {{ verify_remove_missing | join(', ') or 'none' }}
+      {{ verify_remove_missing or 'none' }}
     verify_ok: "{{ verify_remove_missing | length == 0 }}"
