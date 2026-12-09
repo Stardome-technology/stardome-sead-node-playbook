@@ -47,3 +47,33 @@
       value: "{{ install_org_public_key }}"
   no_log: "{{ install_no_log }}"
   diff: false
+
+# Docker reads the volume even under --check, since that changes nothing.
+# docker volume create prints the name whether it creates the volume or not,
+# so the read tells whether the create changes anything. No module of
+# ansible-core manages Docker, so docker runs.
+- name: Read whether the edge_data volume exists
+  ansible.builtin.command:
+    argv: [docker, volume, inspect, "{{ __install_edge_data_volume }}"]
+  register: __install_edge_data
+  check_mode: false
+  changed_when: false
+  failed_when: __install_edge_data.rc not in [0, 1]
+
+- name: Create the edge_data volume
+  ansible.builtin.command:
+    argv: [docker, volume, create, "{{ __install_edge_data_volume }}"]
+  changed_when: true
+  when: __install_edge_data.rc != 0
+
+# up returns once every service it starts is healthy or running, and fails
+# when one isn't within the timeout. A run that changes nothing prints only
+# Running, Waiting and Healthy lines.
+- name: Start the stack
+  ansible.builtin.command:
+    argv: [docker, compose, up, --detach, --wait, --wait-timeout, "600"]
+    chdir: "{{ install_stack_dir }}"
+  register: __install_up
+  changed_when: >-
+    (__install_up.stdout ~ '\n' ~ __install_up.stderr)
+    is search('(Created|Started|Recreated)\\s*$', multiline=True)

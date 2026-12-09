@@ -8,3 +8,12 @@ __install_compose_files:
 
 # Where the gateway's container mounts the stack's secrets/ directory.
 __install_gateway_certs: /etc/gateway/certs
+
+# The external volume that holds edge.db, whose name stays fixed whatever the
+# Compose project name.
+__install_edge_data_volume: stardome-sead_edge_data
+
+# The backends the gateway's health check reads: without edge-service until
+# the edge is authorized, since edge-service runs only then.
+__install_health_backends: [sead-core, storage, source-data]
+__install_health_backends_authorized: [sead-core, edge-service, storage, source-data]

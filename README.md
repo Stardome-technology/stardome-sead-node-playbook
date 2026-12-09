@@ -382,24 +382,52 @@ early. Install certbot from its snap instead if one of the following happens:
 
 ### `install`
 
-Installs the SEAD stack's files on a host that the `site` playbook has
-prepared:
+Installs and starts the SEAD stack on a host that the `site` playbook has
+prepared. The role carries out SEAD's
+[Install on a fresh host](https://github.com/Stardome-technology/stardome-sead/blob/47e799c2789c2ad9c9f0a5f5684ed972fbcd846e/README.md#install-on-a-fresh-host)
+procedure, at the commit that `install_sead_ref` pins. Each of the procedure's
+steps maps to what the role does:
 
-- `compose.yaml` and `compose.production.yaml`, from the commit of the
-  [SEAD repository](https://github.com/Stardome-technology/stardome-sead) that
-  `install_sead_ref` pins.
-- `.env`, which points Compose at those two files and at the key files, and
-  sets the node's IDs, its gossip settings and the Compose project name,
-  `install_compose_project_name`, `stardome-sead` by default.
-- The gateway's auth secret and metrics token, as `sead_auth_secret` and
-  `gateway_metrics_token` in the stack's `secrets/` directory.
-- edge-service's key files, `edge_signing_key.hex`, `org_signing_key.hex` and
-  `org_public_key.hex`, in `install_key_dir`.
+- Step 1, clone the stack: the role installs `compose.yaml` and
+  `compose.production.yaml` from that commit of the [SEAD
+  repository](https://github.com/Stardome-technology/stardome-sead).
+- Step 2, fill in `.env`: the role writes `.env`. It points Compose at those
+  two files and at the key files, and sets the node's IDs, its gossip settings,
+  gossip-node's identity directory, `install_gossip_identity_dir`, and the
+  Compose project name, `install_compose_project_name`, `stardome-sead` by
+  default. When `install_ipfs_api_base_url` is set, `.env` also points
+  pin-service at that IPFS endpoint. Until the edge is authorized, `.env`
+  leaves the `edge` profile out, and the gateway's health check leaves out
+  edge-service.
+- Step 3, write the key files: the role writes edge-service's key files,
+  `edge_signing_key.hex`, `org_signing_key.hex` and `org_public_key.hex`, in
+  `install_key_dir`.
+- Step 4, write the gateway's secrets: the role writes the gateway's auth
+  secret and metrics token as `sead_auth_secret` and `gateway_metrics_token` in
+  the stack's `secrets/` directory.
+- Step 5, install the gateway's certificate and key: the `gateway_tls` role
+  does this step. The `install` role doesn't change the pair.
+- Step 6, create the `edge_data` volume and start the stack: the role creates
+  the volume `stardome-sead_edge_data` if it's missing, and then starts the
+  stack with `docker compose up --wait`. The role finishes when every service
+  it started is healthy, and gossip-node, which has no health check, is
+  running. If that takes more than 10 minutes, the role fails.
+- Step 7, enroll the org and the edge: you do steps 3a to 3c of the enrollment
+  by hand, and seed `edge.db` as the step that brings up edge-service
+  describes. Then set `install_edge_authorized` to `true` and run the role
+  again. This time `.env` sets `COMPOSE_PROFILES='edge'` and adds edge-service
+  to the gateway's health check, and the role starts edge-service, as that step
+  does. Leave the variable set to `true`, so that later runs keep the `edge`
+  profile and edge-service in the gateway's health check.
 
 The secret and key files belong to `10001`, the user that the stack's images
 run as, and have mode `0400`. Root owns the Compose files and `.env`, with mode
-`0644`. The role doesn't change the certificate and key that `gateway_tls`
-installs, and doesn't start the stack.
+`0644`.
+
+`install_compose_project_name` names only the stack's project. The volume
+`stardome-sead_edge_data` and the network `sead-network` keep their fixed
+names whatever it is, so any other SEAD stack on the host shares them. See
+[Requirements](#requirements).
 
 The role writes the org's signing key on every host that it runs on, so run it
 only on the org's edge hosts.
@@ -407,17 +435,10 @@ only on the org's edge hosts.
 The role creates no directory. It writes into the stack's directory, `keys/`
 and `secrets/`, which the `directories` and `gateway_tls` roles create, and
 fails, naming the path, if one is missing. The `site` playbook doesn't run the
-role: run it after `site`, from a playbook in your inventory's repository:
+role. Run the `install` playbook after `site`:
 
-```yaml
----
-- ansible.builtin.import_playbook: stardome.sead_node.site
-
-- name: Install the SEAD stack's files
-  hosts: all
-  become: true
-  roles:
-    - role: stardome.sead_node.install
+```sh
+ansible-playbook -i inventory.yml stardome.sead_node.install
 ```
 
 You must set the following variables:
@@ -432,7 +453,8 @@ You must set the following variables:
   from your password manager, as [Private inventory](#private-inventory) shows.
   Each host has its own `install_edge_signing_key`.
 
-For the other variables, such as the gossip peers, see
+If you set `directories_gossip_identity_dir`, set `install_gossip_identity_dir`
+to the same path. For the other variables, such as the gossip peers, see
 [`roles/install/meta/argument_specs.yml`](roles/install/meta/argument_specs.yml).
 
 ## Variables

@@ -24,6 +24,8 @@ gateway_tls_key: "{{ lookup('pipe', '<command that prints the key>') | register_
 # The install role's variables. The site playbook doesn't run the role: see
 # the README's install section. The stack's directory is the same path as
 # gateway_tls_stack_dir, and the key directory the same as directories_key_dir.
+# If you set directories_gossip_identity_dir, set install_gossip_identity_dir
+# to the same path.
 install_stack_dir: <path of the SEAD stack's clone>
 install_key_dir: <path of the SEAD stack's clone>/keys
 

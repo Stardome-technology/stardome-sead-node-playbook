@@ -1,18 +1,22 @@
 ---
 argument_specs:
   main:
-    short_description: Install the SEAD stack's files on a prepared host
+    short_description: Install and start the SEAD stack on a prepared host
     description:
       - Installs the SEAD stack's Compose files at a pinned stardome-sead
         commit in the node stack's directory, writes its C(.env), the
         gateway's auth secret and metrics token in C(secrets/), and
         edge-service's three key files in C(install_key_dir).
+      - Creates the external volume C(stardome-sead_edge_data) when it is
+        missing, then starts the stack and waits until each service is
+        healthy or running. edge-service starts only when
+        C(install_edge_authorized) is true.
       - Run it after the C(site) playbook, whose C(directories) and
         C(gateway_tls) roles create the directories it writes into. It
         creates no directory, and fails, naming the path, when one is
         missing.
       - It never changes the gateway's certificate and key that
-        C(gateway_tls) installs, and starts nothing.
+        C(gateway_tls) installs.
     options:
       install_sead_ref:
         type: str
@@ -72,6 +76,30 @@ argument_specs:
         description:
           - The multiaddrs of the peers gossip-node bootstraps from,
             C(GOSSIP_BOOTSTRAP) in C(.env).
+      install_gossip_identity_dir:
+        type: path
+        default: /var/lib/sead/gossip-keys
+        description:
+          - Where gossip-node keeps its identity key on the host, the same
+            path as C(directories_gossip_identity_dir),
+            C(GOSSIP_IDENTITY_DIR) in C(.env).
+      install_ipfs_api_base_url:
+        type: str
+        default: ""
+        description:
+          - The IPFS API endpoint pin-service uses, C(IPFS_API_BASE_URL) in
+            C(.env). Empty writes no line, so Compose's default,
+            ipfs.stardome.cloud, applies.
+      install_edge_authorized:
+        type: bool
+        default: false
+        description:
+          - Whether the edge is authorized, once SEAD's install procedure has
+            authorized it and seeded C(edge.db) by hand.
+          - When true, C(.env) sets C(COMPOSE_PROFILES) to C(edge), so the
+            stack starts with edge-service, and the gateway's health check,
+            C(GATEWAY_HEALTH_BACKENDS), includes it. When false, both leave
+            edge-service out.
       install_org_public_key:
         type: str
         required: true
