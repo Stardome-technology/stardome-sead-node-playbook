@@ -3,7 +3,8 @@
 # true, keeps the edge profile and the full gateway health check in .env, and
 # starts the stack with edge-service. In the scenario edge-service can't become
 # healthy, since the throwaway org never enrolls the edge, so the start fails;
-# the check asserts that the start failed, whatever edge-service's reason, and
+# the check asserts that the start failed, whatever edge-service's reason, that
+# Compose created edge-service, which it does only under the edge profile, and
 # what .env then holds. It leaves the stack degraded, so it runs after the
 # checks that read the converged stack. A dynamic include passes neither
 # ignore_errors nor register to the role's tasks, so rescue catches the
@@ -24,6 +25,9 @@
       ansible.builtin.set_fact:
         verify_install_enrolled_cmd: "{{ ansible_failed_result.cmd | default([]) }}"
 
+- name: Read the stack's containers after the rerun
+  ansible.builtin.include_tasks: containers.yml
+
 - name: Read the stack's .env
   ansible.builtin.slurp:
     path: "{{ verify_install_dir }}/.env"
@@ -42,6 +46,7 @@
       GATEWAY_HEALTH_BACKENDS in .env
     verify_ok: >-
       {{ verify_install_enrolled_cmd[:3] == ['docker', 'compose', 'up']
+        and 'edge-service' in verify_install_containers
         and "COMPOSE_PROFILES='edge'" in verify_install_env_lines
         and "GATEWAY_HEALTH_BACKENDS='sead-core,edge-service,storage,source-data'"
           in verify_install_env_lines }}

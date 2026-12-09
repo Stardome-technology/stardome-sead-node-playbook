@@ -411,7 +411,9 @@ steps maps to what the role does:
   the volume `stardome-sead_edge_data` if it's missing, and then starts the
   stack with `docker compose up --wait`. The role finishes when every service
   it started is healthy, and gossip-node, which has no health check, is
-  running. If that takes more than 10 minutes, the role fails.
+  running. Compose waits up to 10 minutes, `--wait-timeout 600`, for each
+  service to get there, and the role fails if one doesn't. That limit doesn't
+  cover pulling the images or creating and starting the containers.
 - Step 7, enroll the org and the edge: you do steps 3a to 3c of the enrollment
   by hand, and seed `edge.db` as the step that brings up edge-service
   describes. Then set `install_edge_authorized` to `true` and run the role
