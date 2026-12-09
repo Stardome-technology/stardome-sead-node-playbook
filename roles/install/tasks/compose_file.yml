@@ -20,3 +20,10 @@
     owner: root
     group: root
     mode: "0644"
+
+# compose.yaml's top-level secrets name the key files edge-service reads at
+# the pinned ref, so the .env and the key files follow that ref's layout.
+- name: Keep the key files compose.yaml asks for
+  ansible.builtin.set_fact:
+    __install_key_secrets: "{{ (__install_fetched.content | from_yaml).secrets | list }}"
+  when: __install_compose_file == 'compose.yaml'

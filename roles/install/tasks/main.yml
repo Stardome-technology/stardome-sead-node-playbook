@@ -34,17 +34,13 @@
 - name: Write edge-service's key files
   ansible.builtin.copy:
     content: "{{ item.value }}\n"
-    dest: "{{ install_key_dir }}/{{ item.name }}"
+    dest: "{{ install_key_dir }}/{{ item.file }}"
     owner: "{{ install_container_uid }}"
     group: "{{ install_container_gid }}"
     mode: "0400"
-  loop:
-    - name: edge_signing_key.hex
-      value: "{{ install_edge_signing_key }}"
-    - name: org_signing_key.hex
-      value: "{{ install_org_signing_key }}"
-    - name: org_public_key.hex
-      value: "{{ install_org_public_key }}"
+  # The loop reads each key, so a missing input fails the task with an error
+  # that names it, which no_log doesn't hide.
+  loop: "{{ __install_key_secrets | map('extract', __install_key_files) }}"
   no_log: "{{ install_no_log }}"
   diff: false
 

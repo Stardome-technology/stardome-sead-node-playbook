@@ -384,7 +384,7 @@ early. Install certbot from its snap instead if one of the following happens:
 
 Installs and starts the SEAD stack on a host that the `site` playbook has
 prepared. The role carries out SEAD's
-[Install on a fresh host](https://github.com/Stardome-technology/stardome-sead/blob/47e799c2789c2ad9c9f0a5f5684ed972fbcd846e/README.md#install-on-a-fresh-host)
+[Install on a fresh host](https://github.com/Stardome-technology/stardome-sead/blob/00e111fd3ca1ab8f3745fb0ee3bbfd3518427b7d/README.md#install-on-a-fresh-host)
 procedure, at the commit that `install_sead_ref` pins. Each of the procedure's
 steps maps to what the role does:
 
@@ -399,9 +399,10 @@ steps maps to what the role does:
   pin-service at that IPFS endpoint. Until the edge is authorized, `.env`
   leaves the `edge` profile out, and the gateway's health check leaves out
   edge-service.
-- Step 3, write the key files: the role writes edge-service's key files,
-  `edge_signing_key.hex`, `org_signing_key.hex` and `org_public_key.hex`, in
-  `install_key_dir`.
+- Step 3, write the key files: the role writes in `install_key_dir` the key
+  files that the pinned `compose.yaml` asks for, and `.env` points Compose at
+  each. At the default commit, those are `edge_signing_key.hex`,
+  `token_signing_key.hex` and `token_public_key.hex`.
 - Step 4, write the gateway's secrets: the role writes the gateway's auth
   secret and metrics token as `sead_auth_secret` and `gateway_metrics_token` in
   the stack's `secrets/` directory.
@@ -431,8 +432,21 @@ run as, and have mode `0400`. Root owns the Compose files and `.env`, with mode
 names whatever it is, so any other SEAD stack on the host shares them. See
 [Requirements](#requirements).
 
-The role writes the org's signing key on every host that it runs on, so run it
-only on the org's edge hosts.
+The default `install_sead_ref` comes after SEAD's
+[token-key cutover](https://github.com/Stardome-technology/stardome-sead/blob/00e111fd3ca1ab8f3745fb0ee3bbfd3518427b7d/README.md#token-key-cutover-sead_v140),
+so the role puts no org key on the host. Before you move a node to it, run
+sead-core 1.4.0 or later on every node, and mint and authorize the edge's
+token key, as steps 0 to 2 of the cutover order describe. To keep a node on
+the layout from before the cutover, set `install_sead_ref` to
+`47e799c2789c2ad9c9f0a5f5684ed972fbcd846e`, and set `install_org_signing_key`
+and `install_org_public_key` instead of the token keys. The role then writes
+the org's signing key on every host that it runs on, so run it only on the
+org's edge hosts.
+
+The role deletes no key file. After you move a node across the cutover, delete
+`org_signing_key.hex` and `org_public_key.hex` from `install_key_dir` by hand,
+as step 4 of the cutover order requires. After you move a node back, the token
+key files stay, and the stack ignores them.
 
 The role creates no directory. It writes into the stack's directory, `keys/`
 and `secrets/`, which the `directories` and `gateway_tls` roles create, and
@@ -447,13 +461,15 @@ You must set the following variables:
 
 - `install_stack_dir`, the same path as `gateway_tls_stack_dir`, and
   `install_key_dir`, the same path as `directories_key_dir`.
-- `install_org_id` and `install_org_public_key`, the org's ID and public key.
-- `install_edge_id`, the edge's ID, and `install_gossip_advertise`, the
-  multiaddr that other nodes reach the host's gossip on. Each host has its own.
-- The secrets `install_org_signing_key`, `install_edge_signing_key`,
+- `install_org_id`, the org's ID.
+- `install_edge_id`, the edge's ID, `install_token_public_key`, the public key
+  of the edge's token key, and `install_gossip_advertise`, the multiaddr that
+  other nodes reach the host's gossip on. Each host has its own.
+- The secrets `install_edge_signing_key`, `install_token_signing_key`,
   `install_sead_auth_secret` and `install_gateway_metrics_token`. Read each
   from your password manager, as [Private inventory](#private-inventory) shows.
-  Each host has its own `install_edge_signing_key`.
+  Each host has its own `install_edge_signing_key` and
+  `install_token_signing_key`.
 
 If you set `directories_gossip_identity_dir`, set `install_gossip_identity_dir`
 to the same path. For the other variables, such as the gossip peers, see

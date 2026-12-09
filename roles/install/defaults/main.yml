@@ -4,8 +4,10 @@
 # none of its own.
 
 # The stardome-sead commit whose Compose files the role installs, a full SHA.
-# It moves by hand, since each move is a choice of what the node runs.
-install_sead_ref: 47e799c2789c2ad9c9f0a5f5684ed972fbcd846e
+# It moves by hand, since each move is a choice of what the node runs. The
+# default comes after stardome-sead's token-key cutover; 47e799c, from before
+# it, keeps the org's keys on the edge.
+install_sead_ref: 00e111fd3ca1ab8f3745fb0ee3bbfd3518427b7d
 
 # Required: the node stack's directory on the host, which must exist. The role
 # writes the Compose files and .env there, and the gateway's secrets in its
@@ -47,14 +49,19 @@ install_ipfs_api_base_url: ""
 # check includes it.
 install_edge_authorized: false
 
-# Required: the org's public key, in hex.
-# install_org_public_key:
-
-# Required, and secrets: the org's signing key and this edge's signing key, in
-# hex. The org signing key goes on every host the role runs on, so run it only
-# on the org's edge hosts.
-# install_org_signing_key:
+# Required, and a secret: this edge's signing key, in hex.
 # install_edge_signing_key:
+
+# Required at a ref after the token-key cutover: this edge's token signing
+# key, a secret, and its public key, in hex.
+# install_token_signing_key:
+# install_token_public_key:
+
+# Required only at a ref from before the token-key cutover: the org's signing
+# key, a secret, and its public key, in hex. The org signing key then goes on
+# every host the role runs on, so run it only on the org's edge hosts.
+# install_org_signing_key:
+# install_org_public_key:
 
 # Required, and secrets: the gateway's auth secret and its metrics token, such
 # as each a value of openssl rand -hex 32.

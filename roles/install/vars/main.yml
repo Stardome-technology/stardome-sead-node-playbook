@@ -17,3 +17,30 @@ __install_edge_data_volume: stardome-sead_edge_data
 # the edge is authorized, since edge-service runs only then.
 __install_health_backends: [sead-core, storage, source-data]
 __install_health_backends_authorized: [sead-core, edge-service, storage, source-data]
+
+# edge-service's key files, by the name of the Compose secret that mounts
+# each: the file in install_key_dir, the .env line that names it, and the
+# input the file holds. The pinned compose.yaml's top-level secrets choose
+# which of them the role writes: the org's keys before stardome-sead's
+# token-key cutover, the edge's token keys after it.
+__install_key_files:
+  edge_signing_key:
+    file: edge_signing_key.hex
+    env: EDGE_SIGNING_KEY_FILE
+    value: "{{ install_edge_signing_key }}"
+  token_signing_key:
+    file: token_signing_key.hex
+    env: EDGE_TOKEN_SIGNING_KEY_FILE
+    value: "{{ install_token_signing_key }}"
+  token_public_key:
+    file: token_public_key.hex
+    env: EDGE_TOKEN_PUBLIC_KEY_FILE
+    value: "{{ install_token_public_key }}"
+  org_signing_key:
+    file: org_signing_key.hex
+    env: EDGE_ORG_SIGNING_KEY_FILE
+    value: "{{ install_org_signing_key }}"
+  org_public_key:
+    file: org_public_key.hex
+    env: EDGE_ORG_PUBLIC_KEY_FILE
+    value: "{{ install_org_public_key }}"
