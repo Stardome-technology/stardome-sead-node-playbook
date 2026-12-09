@@ -28,5 +28,5 @@
       found: {{ verify_remove_left | join(', ') or 'nothing' }}
     verify_ok: >-
       {{ verify_remove_left == ['operator-note.txt']
-        and (verify_remove_note.content | default('') | b64decode)
-          == "An operator's note, not the node's.\n" }}
+        and (verify_remove_note.content | default('') | b64decode | trim)
+          == "An operator's note, not the node's." }}

@@ -1,3 +1,160 @@
 ---
-# Empty until the role's tasks exist.
-[]
+# Removes the node in an order that lets a failed run be rerun: the checks
+# that refuse come before any deletion, and .env, which names what to delete,
+# goes last. Without .env, as on a rerun, the node's project is unknown, so
+# the role deletes only what has a fixed name.
+- name: Refuse unless the edge's revocation is accepted or the org is a demo org
+  ansible.builtin.assert:
+    that: remove_edge_revocation_accepted | bool or remove_demo_org | bool
+    fail_msg: >-
+      Refusing to remove the node: set remove_edge_revocation_accepted to true
+      once every peer has accepted the edge's revocation, or remove_demo_org to
+      true for a demo org.
+    quiet: true
+
+# Facts outlive the role within a play, so a run with no .env starts with
+# none from an earlier run.
+- name: Start with nothing that .env names
+  ansible.builtin.set_fact:
+    __remove_env: {}
+    __remove_project: ""
+
+- name: Read whether the stack's .env exists
+  ansible.builtin.stat:
+    path: "{{ remove_stack_dir }}/.env"
+  register: __remove_env_file
+
+# .env holds paths and IDs, not secrets: the install role points Compose at
+# the secret files.
+- name: Read the stack's .env
+  ansible.builtin.slurp:
+    path: "{{ remove_stack_dir }}/.env"
+  register: __remove_env_read
+  when: __remove_env_file.stat.exists
+
+# Each line is NAME='value', as the install role writes it. Compose uses the
+# name compose.yaml sets when .env sets none.
+- name: Keep the Compose project's name and what .env names
+  ansible.builtin.set_fact:
+    __remove_env: "{{ __remove_env_parsed }}"
+    __remove_project: >-
+      {{ __remove_env_parsed.COMPOSE_PROJECT_NAME
+        | default(__remove_default_project, true) }}
+  vars:
+    __remove_env_parsed: >-
+      {{ dict((__remove_env_read.content | b64decode).splitlines()
+        | select('match', "^[A-Z0-9_]+='[^']*'$")
+        | map('regex_replace', "^([A-Z0-9_]+)='([^']*)'$", '\1=\2')
+        | map('split', '=', 1)) }}
+  when: __remove_env_file.stat.exists
+
+# Docker reads the containers even under --check, since that changes nothing.
+# --all counts created and stopped containers, which keep the volume in use.
+# No module of ansible-core reads Docker's containers, so docker runs.
+- name: List the containers that use the edge_data volume
+  ansible.builtin.command:
+    argv:
+      - docker
+      - ps
+      - --all
+      - --format
+      - json
+      - --filter
+      - volume={{ __remove_edge_data_volume }}
+  register: __remove_edge_data_users
+  check_mode: false
+  changed_when: false
+
+- name: Refuse while another project's container uses the edge_data volume
+  ansible.builtin.assert:
+    that: __remove_others | length == 0
+    fail_msg: >-
+      Refusing to remove the node: {{ __remove_edge_data_volume }}, which
+      every SEAD stack on the host shares, is in use by
+      {{ __remove_others | join(', ') }}, outside the node's Compose project.
+      Nothing was deleted.
+    quiet: true
+  vars:
+    __remove_own: >-
+      {{ '(^|,)com[.]docker[.]compose[.]project='
+        ~ (__remove_project | regex_escape) ~ '(,|$)'
+        if __remove_env_file.stat.exists else '(?!)' }}
+    __remove_others: >-
+      {{ __remove_edge_data_users.stdout_lines | map('from_json')
+        | rejectattr('Labels', 'search', __remove_own)
+        | map(attribute='Names') | list }}
+
+# -p finds the project's containers by their labels, every profile's
+# included, with no Compose file; from / Compose finds no file of another
+# project either. down never deletes volumes here: the next tasks delete them
+# by name. It prints a line for the network on every run, so only a line
+# ending in Removed is a change.
+- name: Stop and delete the project's containers
+  ansible.builtin.command:
+    argv: [docker, compose, --project-name, "{{ __remove_project }}", down]
+    chdir: /
+  register: __remove_down
+  changed_when: >-
+    (__remove_down.stdout_lines + __remove_down.stderr_lines)
+    | select('search', 'Removed\s*$') | list | length > 0
+  when: __remove_env_file.stat.exists
+
+# Docker reads the volumes even under --check, since that changes nothing.
+# No module of ansible-core manages Docker's volumes, so docker runs.
+- name: List the project's volumes
+  ansible.builtin.command:
+    argv:
+      - docker
+      - volume
+      - ls
+      - --quiet
+      - --filter
+      - label=com.docker.compose.project={{ __remove_project }}
+  register: __remove_volumes
+  check_mode: false
+  changed_when: false
+  when: __remove_env_file.stat.exists
+
+- name: Read whether the edge_data volume exists
+  ansible.builtin.command:
+    argv: [docker, volume, inspect, "{{ __remove_edge_data_volume }}"]
+  register: __remove_edge_data
+  check_mode: false
+  changed_when: false
+  failed_when: __remove_edge_data.rc not in [0, 1]
+
+- name: Delete the project's volumes and the edge_data volume
+  ansible.builtin.command:
+    argv: [docker, volume, rm, "{{ item }}"]
+  changed_when: true
+  loop: >-
+    {{ __remove_volumes.stdout_lines | default([])
+      + ([__remove_edge_data_volume] if __remove_edge_data.rc == 0 else []) }}
+
+- name: Delete edge-service's key files
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop: >-
+    {{ (__remove_key_file_vars | select('in', __remove_env)
+        | map('extract', __remove_env) | list
+      + __remove_key_files | map('regex_replace', '^', remove_key_dir ~ '/')
+        | list)
+      | unique }}
+
+- name: Delete gossip-node's identity key
+  ansible.builtin.file:
+    path: "{{ __remove_env.GOSSIP_IDENTITY_DIR }}/gossip-identity.key"
+    state: absent
+  when: __remove_env.GOSSIP_IDENTITY_DIR | default('') | length > 0
+
+- name: Delete the gateway's secret files
+  ansible.builtin.file:
+    path: "{{ remove_stack_dir }}/secrets/{{ item }}"
+    state: absent
+  loop: "{{ __remove_secret_files }}"
+
+- name: Delete the stack's .env
+  ansible.builtin.file:
+    path: "{{ remove_stack_dir }}/.env"
+    state: absent

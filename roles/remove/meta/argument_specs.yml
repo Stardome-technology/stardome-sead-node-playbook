@@ -1,0 +1,47 @@
+---
+argument_specs:
+  main:
+    short_description: Remove a SEAD node from a host
+    description:
+      - Removes the SEAD node that the C(install) role set up on a host, as
+        step 4 of SEAD's remove procedure does. It stops and deletes every
+        container of the Compose project that C(.env) names, whatever its
+        profile, and the project's named volumes and the external volume
+        C(stardome-sead_edge_data), which holds C(edge.db).
+      - It then deletes edge-service's key files, those that C(.env) names
+        and each key file name the C(install) role uses in
+        C(remove_key_dir), gossip-node's identity key, the gateway's auth
+        secret and metrics token, and C(.env) last.
+      - It keeps the gateway's certificate and key, which C(gateway_tls)
+        owns, the Compose files and the directories.
+      - It refuses to run unless C(remove_edge_revocation_accepted) or
+        C(remove_demo_org) is true, and refuses, deleting nothing, while a
+        container of another Compose project uses
+        C(stardome-sead_edge_data).
+      - Without C(.env), as on a rerun, it deletes only the key files and
+        secrets by their fixed names and C(stardome-sead_edge_data).
+    options:
+      remove_stack_dir:
+        type: path
+        required: true
+        description:
+          - The node stack's directory on the host, the same path as
+            C(install_stack_dir). The role reads C(.env) there.
+      remove_key_dir:
+        type: path
+        required: true
+        description:
+          - The directory that holds edge-service's key files, the same path
+            as C(install_key_dir).
+      remove_edge_revocation_accepted:
+        type: bool
+        default: false
+        description:
+          - Whether every peer has accepted the edge's revocation, as steps 1
+            to 3 of SEAD's remove procedure check by hand.
+      remove_demo_org:
+        type: bool
+        default: false
+        description:
+          - Whether the org exists only for a demo, so no peer needs to
+            revoke its edge.

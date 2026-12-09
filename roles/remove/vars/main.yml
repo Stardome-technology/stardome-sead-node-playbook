@@ -1,0 +1,33 @@
+---
+# The external volume that holds edge.db, whose name stays fixed whatever the
+# Compose project name.
+__remove_edge_data_volume: stardome-sead_edge_data
+
+# The project name the stack's compose.yaml sets, which Compose uses when .env
+# sets none.
+__remove_default_project: stardome-sead
+
+# The .env lines that name edge-service's key files, before and after
+# stardome-sead's token-key cutover.
+__remove_key_file_vars:
+  - EDGE_SIGNING_KEY_FILE
+  - EDGE_ORG_SIGNING_KEY_FILE
+  - EDGE_ORG_PUBLIC_KEY_FILE
+  - EDGE_TOKEN_SIGNING_KEY_FILE
+  - EDGE_TOKEN_PUBLIC_KEY_FILE
+
+# The names the install role gives the key files at any ref, so a key file
+# that .env no longer names, such as an org key left from before the cutover,
+# goes too.
+__remove_key_files:
+  - edge_signing_key.hex
+  - org_signing_key.hex
+  - org_public_key.hex
+  - token_signing_key.hex
+  - token_public_key.hex
+
+# The gateway's secret files in the stack's secrets/ directory. The TLS pair
+# there belongs to gateway_tls.
+__remove_secret_files:
+  - sead_auth_secret
+  - gateway_metrics_token

@@ -1,0 +1,9 @@
+---
+# Removes the SEAD node from the hosts it runs on: its containers, volumes,
+# key files and secrets. The inventory must record that every peer has
+# accepted the edge's revocation, or that the org is a demo org.
+- name: Remove the SEAD node
+  hosts: all
+  become: true
+  roles:
+    - role: stardome.sead_node.remove
