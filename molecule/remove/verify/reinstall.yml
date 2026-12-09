@@ -1,0 +1,6 @@
+---
+# Installs the stack again, as the converge did before it removed it, so the
+# refusals that follow have a node to refuse to remove.
+- name: Install the stack again
+  ansible.builtin.include_role:
+    name: install

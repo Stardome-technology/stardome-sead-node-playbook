@@ -1,0 +1,47 @@
+---
+# The positive control of shared.yml: once the other project's container is
+# gone, the role, run with remove_edge_revocation_accepted true and
+# remove_demo_org false, succeeds and removes edge_data and the node's
+# containers. It also checks that the revocation gate input alone lets the
+# role run. A dynamic include passes neither ignore_errors nor register to the
+# role's tasks, so rescue catches the failure and keeps its message.
+#
+# No module of ansible-core manages Docker's containers, so docker runs.
+- name: Remove the other project's container
+  ansible.builtin.command:
+    argv: [docker, rm, --force, "{{ verify_remove_other }}"]
+  changed_when: true
+
+- name: Run the role with the revocation accepted
+  block:
+    - name: Run the role with remove_edge_revocation_accepted true
+      ansible.builtin.include_role:
+        name: remove
+      vars:
+        remove_edge_revocation_accepted: true
+        remove_demo_org: false
+
+    - name: Keep that the role didn't fail
+      ansible.builtin.set_fact:
+        verify_remove_revoked_msg: ""
+  rescue:
+    - name: Keep the failure's message
+      ansible.builtin.set_fact:
+        verify_remove_revoked_msg: >-
+          {{ ansible_failed_result.msg | default('failed with no message') }}
+
+- name: Read what the node holds after the run
+  ansible.builtin.include_tasks: state.yml
+
+- name: Record the revoked run check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_check: >-
+      Once no other project's container uses stardome-sead_edge_data, the role
+      with remove_edge_revocation_accepted true alone removes edge_data and the
+      node's containers{{ (': ' ~ verify_remove_revoked_msg)
+        if verify_remove_revoked_msg | length > 0 else '' }}
+    verify_ok: >-
+      {{ verify_remove_revoked_msg | length == 0
+        and not verify_remove_state.edge_data
+        and verify_remove_state.containers | length == 0 }}

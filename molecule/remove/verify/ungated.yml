@@ -1,0 +1,53 @@
+---
+# Checks that the role, run with neither remove_edge_revocation_accepted nor
+# remove_demo_org true, fails with a message naming both, and removes nothing:
+# every container, volume and key or secret file of the node before the run is
+# still there after it. The checks of the converge's run, with remove_demo_org
+# true, are its positive control. A dynamic include passes neither
+# ignore_errors nor register to the role's tasks, so rescue catches the
+# failure and keeps its message.
+- name: Read what the node holds before the run
+  ansible.builtin.include_tasks: state.yml
+
+- name: Keep what the node holds before the run
+  ansible.builtin.set_fact:
+    verify_remove_before: "{{ verify_remove_state }}"
+
+- name: Run the role with neither gate input
+  block:
+    - name: Run the role with remove_demo_org false
+      ansible.builtin.include_role:
+        name: remove
+      vars:
+        remove_demo_org: false
+
+    - name: Keep that the role didn't fail
+      ansible.builtin.set_fact:
+        verify_remove_ungated_msg: ""
+  rescue:
+    - name: Keep the failure's message
+      ansible.builtin.set_fact:
+        verify_remove_ungated_msg: >-
+          {{ ansible_failed_result.msg | default('failed with no message') }}
+
+- name: Read what the node holds after the run
+  ansible.builtin.include_tasks: state.yml
+
+- name: Record the ungated run check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_check: >-
+      With neither remove_edge_revocation_accepted nor remove_demo_org true,
+      the role fails naming both, and the node's containers, volumes, key
+      files and secrets stay
+    verify_ok: >-
+      {{ verify_remove_ungated_msg is search('remove_edge_revocation_accepted')
+        and verify_remove_ungated_msg is search('remove_demo_org')
+        and verify_remove_before.containers | length > 0
+        and verify_remove_before.edge_data and verify_remove_state.edge_data
+        and verify_remove_before.containers
+          | difference(verify_remove_state.containers) | length == 0
+        and verify_remove_before.volumes
+          | difference(verify_remove_state.volumes) | length == 0
+        and verify_remove_before.files
+          | difference(verify_remove_state.files) | length == 0 }}

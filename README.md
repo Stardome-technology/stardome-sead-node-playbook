@@ -475,6 +475,76 @@ If you set `directories_gossip_identity_dir`, set `install_gossip_identity_dir`
 to the same path. For the other variables, such as the gossip peers, see
 [`roles/install/meta/argument_specs.yml`](roles/install/meta/argument_specs.yml).
 
+### `remove`
+
+Removes the SEAD node from a host, as step 4 of SEAD's
+[Remove a Node](https://github.com/Stardome-technology/stardome-sead/blob/main/docs/remove-node-runbook.md#4-stop-the-node-and-delete-its-volumes-and-key-files-removed-node)
+procedure does. The role deletes the node's data and keys for good, so the
+`site` playbook doesn't run it. Run the `remove` playbook on the removed host
+alone:
+
+```sh
+ansible-playbook -i inventory.yml --limit <host> stardome.sead_node.remove
+```
+
+Steps 1 to 3 of the procedure, which revoke the node's edge on every peer,
+stay by hand. The role fails, and changes nothing, unless one of these
+variables is `true`:
+
+- `remove_edge_revocation_accepted`, once step 3 shows that every peer lists
+  the revocation. Set it in the removed host's `host_vars` only, and only
+  after step 3.
+- `remove_demo_org`, for an org that exists only for a demo, whose edge no
+  peer needs to revoke.
+
+The role reads `.env` in `remove_stack_dir` for the Compose project name and
+the paths it names, and deletes:
+
+- every container of the project, whatever its profile;
+- the project's named volumes, and the volume `stardome-sead_edge_data`,
+  which holds `edge.db`;
+- the key files that `.env` names, and `edge_signing_key.hex`,
+  `org_signing_key.hex`, `org_public_key.hex`, `token_signing_key.hex` and
+  `token_public_key.hex` in `remove_key_dir`, but no other file there;
+- gossip-node's identity key, `gossip-identity.key` in `GOSSIP_IDENTITY_DIR`;
+- the gateway's auth secret and metrics token, `sead_auth_secret` and
+  `gateway_metrics_token` in the stack's `secrets/` directory;
+- `.env`, last.
+
+It keeps the gateway's certificate and key, which the `gateway_tls` role owns,
+the Compose files, and the directories that the `directories` and
+`gateway_tls` roles create.
+
+While a container of another Compose project uses `stardome-sead_edge_data`,
+the role fails, naming that container, and deletes nothing, since two
+edge-services on one `edge.db` reuse XMSS leaves. See
+[Requirements](#requirements). Remove that container, then run the role
+again.
+
+If a line of `.env` isn't blank, a comment, or `NAME='value'`, the form the
+`install` role writes, the role fails, naming the line by number, and deletes
+nothing, since it can't tell what that line names. Fix the line, or run the
+`install` playbook again to write `.env` anew, then run the role again.
+
+If a run fails partway, run it again: `.env` goes last, so the next run still
+finds what it names. If `.env` is lost, the role can't tell the node's
+containers from another project's, so it fails while any container uses
+`stardome-sead_edge_data`. Once none does, it deletes the five key files with
+fixed names in `remove_key_dir`, the gateway's two secret files and
+`stardome-sead_edge_data`. The project's containers and named volumes and
+gossip-node's identity key stay; delete them by hand, as step 4 describes.
+
+Then do step 5 of the procedure through the inventory: take the host out of
+it, take the host's multiaddr out of each peer's `install_gossip_bootstrap`,
+and run the `install` playbook on the peers one at a time, with `--limit`, as
+[step 5](https://github.com/Stardome-technology/stardome-sead/blob/main/docs/remove-node-runbook.md#5-drop-the-node-from-its-peers)
+staggers the restarts.
+
+You must set `remove_stack_dir`, the same path as `install_stack_dir`, and
+`remove_key_dir`, the same path as `install_key_dir`. The role reads no
+secret. For the other variables, see
+[`roles/remove/meta/argument_specs.yml`](roles/remove/meta/argument_specs.yml).
+
 ## Variables
 
 Each role lists the variables that it reads in its `meta/argument_specs.yml`.

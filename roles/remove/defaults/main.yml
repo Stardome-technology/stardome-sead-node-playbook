@@ -1,0 +1,20 @@
+---
+# Removing a SEAD node from a host the install role set up. The role deletes
+# the node's containers, volumes, key files and secrets, so it runs only once
+# the inventory records that it may.
+
+# Required: the node stack's directory on the host, the same path as
+# install_stack_dir. The role reads .env there to find what to remove.
+# remove_stack_dir:
+
+# Required: the directory that holds edge-service's key files, the same path
+# as install_key_dir.
+# remove_key_dir:
+
+# Set to true once every peer has accepted the edge's revocation, as steps 1
+# to 3 of SEAD's remove procedure check by hand.
+remove_edge_revocation_accepted: false
+
+# Set to true for an org that exists only for a demo, whose edge no peer
+# needs to revoke.
+remove_demo_org: false

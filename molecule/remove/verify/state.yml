@@ -1,0 +1,63 @@
+---
+# Reads what the node holds into verify_remove_state: the containers of its
+# Compose project, whatever their profile, the volumes labelled with the
+# project, whether the edge_data volume exists, and which of the node's key
+# and secret files exist, by the paths in verify_remove_node_files. The checks
+# read it, and a refusal's check compares it before and after the role's run.
+# Each read fails softly, so a missing Docker fails the checks instead of the
+# play.
+#
+# No module of ansible-core reads Docker's containers or volumes, so docker
+# runs.
+- name: List the project's containers
+  ansible.builtin.command:
+    argv:
+      - docker
+      - ps
+      - --all
+      - --no-trunc
+      - --format
+      - json
+      - --filter
+      - label=com.docker.compose.project={{ install_compose_project_name }}
+  register: verify_remove_ps
+  changed_when: false
+  failed_when: false
+
+- name: List the project's volumes
+  ansible.builtin.command:
+    argv:
+      - docker
+      - volume
+      - ls
+      - --quiet
+      - --filter
+      - label=com.docker.compose.project={{ install_compose_project_name }}
+  register: verify_remove_volume_ls
+  changed_when: false
+  failed_when: false
+
+- name: Read the edge_data volume
+  ansible.builtin.command:
+    argv: [docker, volume, inspect, stardome-sead_edge_data]
+  register: verify_remove_edge_data
+  changed_when: false
+  failed_when: false
+
+- name: Read whether each of the node's key and secret files exists
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  register: verify_remove_files
+  loop: "{{ verify_remove_node_files }}"
+
+- name: Keep what the node holds
+  ansible.builtin.set_fact:
+    verify_remove_state:
+      containers: >-
+        {{ verify_remove_ps.stdout_lines | default([]) | map('from_json')
+          | map(attribute='Names') | sort }}
+      volumes: "{{ verify_remove_volume_ls.stdout_lines | default([]) | sort }}"
+      edge_data: "{{ verify_remove_edge_data.rc == 0 }}"
+      files: >-
+        {{ verify_remove_files.results | selectattr('stat.exists')
+          | map(attribute='item') | sort }}

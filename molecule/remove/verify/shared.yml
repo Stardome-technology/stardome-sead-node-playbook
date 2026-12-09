@@ -1,0 +1,86 @@
+---
+# Checks that the role refuses to remove a node while a container of another
+# Compose project uses the edge_data volume, whose fixed name every clone of
+# the stack shares: it fails with a message naming that container, and
+# removes nothing, edge_data included. The other project's container runs
+# sead-core's image with sleep, so it starts without a stack of its own.
+# revoked.yml, which removes that container first, is its positive control. A
+# dynamic include passes neither ignore_errors nor register to the role's
+# tasks, so rescue catches the failure and keeps its message.
+#
+# No module of ansible-core manages Docker's containers, so docker runs.
+- name: Read sead-core's container
+  ansible.builtin.command:
+    argv:
+      - docker
+      - ps
+      - --all
+      - --format
+      - json
+      - --filter
+      - label=com.docker.compose.project={{ install_compose_project_name }}
+      - --filter
+      - label=com.docker.compose.service=sead-core
+  register: verify_remove_sead_core
+  changed_when: false
+
+- name: Start another project's container on the edge_data volume
+  ansible.builtin.command:
+    argv:
+      - docker
+      - run
+      - --detach
+      - --name
+      - "{{ verify_remove_other }}"
+      - --label
+      - com.docker.compose.project=sead-other
+      - --volume
+      - stardome-sead_edge_data:/data
+      - --entrypoint
+      - sleep
+      - "{{ (verify_remove_sead_core.stdout_lines | first | from_json).Image }}"
+      - "86400"
+  changed_when: true
+
+- name: Read what the node holds before the run
+  ansible.builtin.include_tasks: state.yml
+
+- name: Keep what the node holds before the run
+  ansible.builtin.set_fact:
+    verify_remove_before: "{{ verify_remove_state }}"
+
+- name: Run the role while another project uses edge_data
+  block:
+    - name: Run the role with remove_demo_org true
+      ansible.builtin.include_role:
+        name: remove
+
+    - name: Keep that the role didn't fail
+      ansible.builtin.set_fact:
+        verify_remove_shared_msg: ""
+  rescue:
+    - name: Keep the failure's message
+      ansible.builtin.set_fact:
+        verify_remove_shared_msg: >-
+          {{ ansible_failed_result.msg | default('failed with no message') }}
+
+- name: Read what the node holds after the run
+  ansible.builtin.include_tasks: state.yml
+
+- name: Record the shared edge_data check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_check: >-
+      While another project's container, {{ verify_remove_other }}, uses
+      stardome-sead_edge_data, the role fails naming it, and edge_data and the
+      node's containers, volumes, key files and secrets stay
+    verify_ok: >-
+      {{ verify_remove_shared_msg is search(verify_remove_other)
+        and verify_remove_before.edge_data and verify_remove_state.edge_data
+        and verify_remove_before.containers | length > 0
+        and verify_remove_before.containers
+          | difference(verify_remove_state.containers) | length == 0
+        and verify_remove_before.volumes
+          | difference(verify_remove_state.volumes) | length == 0
+        and verify_remove_before.files
+          | difference(verify_remove_state.files) | length == 0 }}
