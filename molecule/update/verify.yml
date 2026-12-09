@@ -5,10 +5,11 @@
 # update left it, and its backup, the only one before verify's own runs. The
 # last checks run the role again with an update pending: with another project
 # name, which it refuses, then with no .sead-ref, which it refuses too, then
-# while a row is deleted, which fails it, then with the enrolled edge's input,
-# which leaves the stack degraded, so they run last, in this order. Verify
-# loads no role, so it reads no role default: the refs and paths are literals
-# here. It runs as root, since only root can read the volumes and the backup.
+# in check mode, which changes nothing, then while a row is deleted, which
+# fails it, then with the enrolled edge's input, which leaves the stack
+# degraded, so they run last, in this order. Verify loads no role, so it reads
+# no role default: the refs and paths are literals here. It runs as root, since
+# only root can read the volumes and the backup.
 - name: Verify
   hosts: all
   gather_facts: false
@@ -81,6 +82,9 @@
 
     - name: A node with no .sead-ref fails the role, naming it, before it changes anything
       ansible.builtin.include_tasks: verify/no_ref.yml
+
+    - name: Check mode with an update pending finishes and changes nothing
+      ansible.builtin.include_tasks: verify/check.yml
 
     - name: A row deleted during the update fails the role, naming the table
       ansible.builtin.include_tasks: verify/loss.yml

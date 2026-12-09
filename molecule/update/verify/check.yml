@@ -1,0 +1,56 @@
+---
+# Checks that the role, run in check mode with an update pending, as an
+# operator runs --check before an update, finishes without failing and changes
+# nothing: no new backup, and the stack's Compose files stay as they were.
+# Molecule's own check step runs when nothing is pending, so it never reaches
+# the update's tasks. apply passes check mode to the role's tasks, since a
+# dynamic include's own keywords reach only the include. A dynamic include
+# passes neither ignore_errors nor register to the role's tasks, so rescue
+# catches a failure and keeps its message.
+- name: Make an update pending
+  ansible.builtin.include_tasks: pending.yml
+
+- name: List the backups before the run
+  ansible.builtin.include_tasks: backups.yml
+
+- name: Keep the backups before the run
+  ansible.builtin.set_fact:
+    verify_update_check_backups: "{{ verify_update_backups }}"
+
+- name: Run the role in check mode
+  block:
+    - name: Run the role in check mode with an update pending
+      ansible.builtin.include_role:
+        name: update
+        apply:
+          check_mode: true
+
+    - name: Keep that the role didn't fail
+      ansible.builtin.set_fact:
+        verify_update_check_msg: ""
+  rescue:
+    - name: Keep the failure's message
+      ansible.builtin.set_fact:
+        verify_update_check_msg: >-
+          {{ ansible_failed_result.msg | default('failed with no message') }}
+
+- name: List the backups after the run
+  ansible.builtin.include_tasks: backups.yml
+
+- name: Read the stack's compose.production.yaml after the run
+  ansible.builtin.slurp:
+    path: "{{ verify_update_dir }}/compose.production.yaml"
+  register: verify_update_check_file
+  failed_when: false
+
+- name: Record the check mode check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_check: >-
+      In check mode with an update pending, the role finishes without failing,
+      takes no backup and leaves the Compose files as they were
+    verify_ok: >-
+      {{ verify_update_check_msg == ''
+        and verify_update_backups == verify_update_check_backups
+        and (verify_update_check_file.content | default('') | b64decode)
+          == verify_update_old['compose.production.yaml'] }}
