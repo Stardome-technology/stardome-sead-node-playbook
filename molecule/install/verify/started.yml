@@ -1,0 +1,44 @@
+---
+# Checks that the stack came up within 10 minutes of the converge's start: the
+# first converge, which recorded its start and end on the controller from the
+# instance's clock, took at most 600 seconds, and every service but
+# edge-service started during it, so the converge started the stack and
+# returned once it was up. healthy.yml checks that it still is. Reads
+# verify_install_containers.
+- name: Read the converge's start and end
+  ansible.builtin.set_fact:
+    verify_install_start: >-
+      {{ lookup('ansible.builtin.file', verify_install_times ~ '/converge-start',
+        errors='ignore') | default('0', true) | int }}
+    verify_install_end: >-
+      {{ lookup('ansible.builtin.file', verify_install_times ~ '/converge-end',
+        errors='ignore') | default('0', true) | int }}
+    verify_install_started: []
+  vars:
+    verify_install_times: >-
+      {{ lookup('ansible.builtin.env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}
+
+# Docker reports UTC with nanoseconds; the seconds are enough here.
+- name: Keep when each service but edge-service started, in seconds since the epoch
+  ansible.builtin.set_fact:
+    verify_install_started: >-
+      {{ verify_install_started
+        + [(verify_install_containers[item].State.StartedAt[:19]
+            | to_datetime('%Y-%m-%dT%H:%M:%S')
+            - '1970-01-01' | to_datetime('%Y-%m-%d')).total_seconds() | int] }}
+  loop: [sead-core, pin-service, source-data-service, gateway, gossip-node]
+  when: item in verify_install_containers
+
+- name: Record the start time check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_check: >-
+      Every service but edge-service started during the converge, which
+      returned within 10 minutes of its start
+    verify_ok: >-
+      {{ verify_install_start | int > 0
+        and verify_install_end | int >= verify_install_start | int
+        and verify_install_end | int - verify_install_start | int <= 600
+        and verify_install_started | length == 5
+        and verify_install_started | min >= verify_install_start | int
+        and verify_install_started | max <= verify_install_end | int }}

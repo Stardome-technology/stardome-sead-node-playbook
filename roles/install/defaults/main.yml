@@ -33,6 +33,20 @@ install_compose_project_name: stardome-sead
 install_gossip_observe_orgs: []
 install_gossip_bootstrap: []
 
+# Where gossip-node keeps its identity key on the host, the same path as
+# directories_gossip_identity_dir.
+install_gossip_identity_dir: /var/lib/sead/gossip-keys
+
+# The IPFS API endpoint pin-service uses. Empty leaves Compose's default,
+# ipfs.stardome.cloud.
+install_ipfs_api_base_url: ""
+
+# Whether the edge is authorized: the org has authorized it and edge.db holds
+# its keys, as SEAD's install procedure sets up by hand. When true, the stack
+# starts with the edge profile, so edge-service runs, and the gateway's health
+# check includes it.
+install_edge_authorized: false
+
 # Required: the org's public key, in hex.
 # install_org_public_key:
 

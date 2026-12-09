@@ -1,0 +1,20 @@
+---
+# Checks that the external edge_data volume exists under its fixed name,
+# whatever the project name, so that edge-service can start once the edge is
+# enrolled.
+#
+# No module of ansible-core reads Docker's volumes, so docker runs.
+- name: Read the edge_data volume
+  ansible.builtin.command:
+    argv: [docker, volume, inspect, stardome-sead_edge_data]
+  register: verify_install_volume
+  changed_when: false
+  failed_when: false
+
+- name: Record the edge_data volume check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_check: >-
+      The external volume stardome-sead_edge_data exists, whatever the
+      project name
+    verify_ok: "{{ verify_install_volume.rc == 0 }}"

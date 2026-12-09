@@ -1,0 +1,21 @@
+---
+# Checks that pin-service talks to the inventory's IPFS endpoint, not to the
+# one Compose defaults to, ipfs.stardome.cloud: both its --ipfs-url argument
+# and its IPFS_BASE_URL are the inventory's install_ipfs_api_base_url. Reads
+# verify_install_containers.
+- name: Record the IPFS endpoint check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_install_pin: >-
+      {{ verify_install_containers['pin-service'] | default({}) }}
+    verify_install_args: "{{ verify_install_pin.Args | default([]) }}"
+    verify_check: >-
+      pin-service uses the inventory's IPFS endpoint,
+      {{ install_ipfs_api_base_url }}, and not ipfs.stardome.cloud
+    verify_ok: >-
+      {{ '--ipfs-url' in verify_install_args
+        and verify_install_args[verify_install_args.index('--ipfs-url') + 1]
+          | default('') == install_ipfs_api_base_url
+        and 'IPFS_BASE_URL=' ~ install_ipfs_api_base_url
+          in verify_install_pin.Config.Env | default([])
+        and verify_install_pin | string is not search('ipfs\.stardome\.cloud') }}

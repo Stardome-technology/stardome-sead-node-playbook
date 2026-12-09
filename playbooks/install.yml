@@ -1,0 +1,7 @@
+---
+# Installs and starts the SEAD stack on hosts the site playbook prepared.
+- name: Install and start the SEAD stack
+  hosts: all
+  become: true
+  roles:
+    - role: stardome.sead_node.install

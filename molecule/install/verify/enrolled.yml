@@ -1,0 +1,52 @@
+---
+# Checks that a rerun with the enrolled edge's input, install_edge_authorized
+# true, keeps the edge profile and the full gateway health check in .env, and
+# starts the stack with edge-service. In the scenario edge-service can't become
+# healthy, since the throwaway org never enrolls the edge, so the start fails;
+# the check asserts that the start failed, whatever edge-service's reason, that
+# Compose created edge-service, which it does only under the edge profile, and
+# what .env then holds. It leaves the stack degraded, so it runs after the
+# checks that read the converged stack. A dynamic include passes neither
+# ignore_errors nor register to the role's tasks, so rescue catches the
+# failure and keeps it.
+- name: Run the role with the enrolled edge's input
+  block:
+    - name: Run the role with install_edge_authorized true
+      ansible.builtin.include_role:
+        name: install
+      vars:
+        install_edge_authorized: true
+
+    - name: Keep that the role didn't fail
+      ansible.builtin.set_fact:
+        verify_install_enrolled_cmd: []
+  rescue:
+    - name: Keep the failed task's command
+      ansible.builtin.set_fact:
+        verify_install_enrolled_cmd: "{{ ansible_failed_result.cmd | default([]) }}"
+
+- name: Read the stack's containers after the rerun
+  ansible.builtin.include_tasks: containers.yml
+
+- name: Read the stack's .env
+  ansible.builtin.slurp:
+    path: "{{ verify_install_dir }}/.env"
+  register: verify_install_enrolled_env
+  failed_when: false
+
+- name: Record the enrolled rerun check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_install_env_lines: >-
+      {{ (verify_install_enrolled_env.content | default('') | b64decode)
+        .splitlines() }}
+    verify_check: >-
+      A rerun with install_edge_authorized true starts the stack with the edge
+      profile, and keeps COMPOSE_PROFILES='edge' and the full
+      GATEWAY_HEALTH_BACKENDS in .env
+    verify_ok: >-
+      {{ verify_install_enrolled_cmd[:3] == ['docker', 'compose', 'up']
+        and 'edge-service' in verify_install_containers
+        and "COMPOSE_PROFILES='edge'" in verify_install_env_lines
+        and "GATEWAY_HEALTH_BACKENDS='sead-core,edge-service,storage,source-data'"
+          in verify_install_env_lines }}

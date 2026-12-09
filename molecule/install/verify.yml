@@ -3,10 +3,12 @@
 # end, so one run reports each failed check with its own message instead of
 # stopping at the first. Verify loads no role, so it reads no role default: the
 # pinned ref is a literal here, and a bump of install_sead_ref changes it too.
-# The last two checks run the role again with other inputs, and the secret
-# check overwrites the installed gateway secrets and keys before its run
-# fails, so they run last, in this order. It runs as root, since only root and
-# the containers' user can read the key files.
+# The checks of the running stack read its containers once, as the converge
+# left them. The last three checks run the role again with other inputs: the
+# enrolled rerun leaves the stack degraded, and the secret check overwrites the
+# installed gateway secrets and keys before its run fails, so they run last, in
+# this order. It runs as root, since only root and the containers' user can
+# read the key files.
 - name: Verify
   hosts: all
   gather_facts: false
@@ -92,8 +94,29 @@
       loop_control:
         label: "{{ item.name }}"
 
+    - name: Read the stack's containers as the converge left them
+      ansible.builtin.include_tasks: verify/containers.yml
+
+    - name: Every service but edge-service is healthy, and edge-service was never created
+      ansible.builtin.include_tasks: verify/healthy.yml
+
+    - name: Every service but edge-service started within 10 minutes of the converge's start
+      ansible.builtin.include_tasks: verify/started.yml
+
+    - name: The pin-service container uses the inventory's IPFS endpoint
+      ansible.builtin.include_tasks: verify/ipfs.yml
+
+    - name: The gossip-node container keeps its identity key in the inventory's directory
+      ansible.builtin.include_tasks: verify/gossip.yml
+
+    - name: The external edge_data volume exists
+      ansible.builtin.include_tasks: verify/volume.yml
+
     - name: A stack directory that doesn't exist fails the role, naming it
       ansible.builtin.include_tasks: verify/missing.yml
+
+    - name: A rerun with the enrolled edge's input keeps the edge profile in .env
+      ansible.builtin.include_tasks: verify/enrolled.yml
 
     - name: A verbose run whose key-file task fails never prints a secret
       ansible.builtin.include_tasks: verify/secret.yml

@@ -1,14 +1,50 @@
 ---
 # Prepares the host as the site playbook would for the install role: Docker
-# Engine, the key-file directory and the gateway's TLS pair, which must be in
-# secrets/ before the install role runs. The firewall is left out, since
-# nothing in the scenario reaches the stack from outside.
+# Engine, the key-file and gossip identity directories and the gateway's TLS
+# pair, which must be in secrets/ before the install role runs. The firewall
+# is left out, since nothing in the scenario reaches the stack from outside.
+#
+# The first and last tasks record, on the controller, the instance's clock when
+# the first converge starts and ends, for verify's check that the stack came
+# up within 10 minutes. Each file is written only when absent, so the
+# idempotence and check runs keep the first converge's times and report no
+# change; Molecule's destroy removes them with the rest of the ephemeral
+# directory.
 - name: Converge
   hosts: all
   gather_facts: false
   become: true
+  vars:
+    converge_times_dir: >-
+      {{ lookup('ansible.builtin.env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}
+  pre_tasks:
+    - name: Read the instance's clock at the converge's start
+      ansible.builtin.setup:
+        gather_subset: [date_time]
+
+    - name: Record the converge's start
+      ansible.builtin.copy:
+        content: "{{ ansible_facts.date_time.epoch }}\n"
+        dest: "{{ converge_times_dir }}/converge-start"
+        force: false
+        mode: "0644"
+      delegate_to: localhost
+      become: false
   roles:
     - role: docker
     - role: directories
     - role: gateway_tls
     - role: install
+  post_tasks:
+    - name: Read the instance's clock at the converge's end
+      ansible.builtin.setup:
+        gather_subset: [date_time]
+
+    - name: Record the converge's end
+      ansible.builtin.copy:
+        content: "{{ ansible_facts.date_time.epoch }}\n"
+        dest: "{{ converge_times_dir }}/converge-end"
+        force: false
+        mode: "0644"
+      delegate_to: localhost
+      become: false

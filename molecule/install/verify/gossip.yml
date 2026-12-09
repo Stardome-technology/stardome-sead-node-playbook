@@ -1,0 +1,24 @@
+---
+# Checks that gossip-node keeps its identity key in the inventory's
+# directories_gossip_identity_dir: the container mounts that directory, and
+# gossip-node has written gossip-identity.key there. Reads
+# verify_install_containers.
+- name: Read the gossip identity key
+  ansible.builtin.stat:
+    path: "{{ directories_gossip_identity_dir }}/gossip-identity.key"
+  register: verify_install_gossip_key
+
+- name: Record the gossip identity check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_install_mounts: >-
+      {{ (verify_install_containers['gossip-node'] | default({})).Mounts
+        | default([]) | selectattr('Destination', 'equalto', '/data/gossip-keys')
+        | list }}
+    verify_check: >-
+      gossip-node mounts {{ directories_gossip_identity_dir }} and keeps its
+      identity key gossip-identity.key there
+    verify_ok: >-
+      {{ verify_install_mounts | length == 1
+        and verify_install_mounts[0].Source == directories_gossip_identity_dir
+        and verify_install_gossip_key.stat.isreg | default(false) }}
