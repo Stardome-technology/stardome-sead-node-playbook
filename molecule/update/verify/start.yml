@@ -1,0 +1,40 @@
+---
+# Checks that the update recorded, in its backup, the starting point a
+# rollback returns to: pre-update-commit holds the old ref, the two
+# pre-update Compose files are the old ref's, and pre-update-images lists
+# images that only the old ref pins, sead-core's among them. Reads
+# verify_update_backup, verify_update_old and verify_update_new.
+- name: Read the starting point's files
+  ansible.builtin.slurp:
+    path: "{{ verify_update_backup }}/{{ item }}"
+  register: verify_update_start_read
+  failed_when: false
+  loop:
+    - pre-update-commit
+    - pre-update-compose.yaml
+    - pre-update-compose.production.yaml
+    - pre-update-images
+
+- name: Record the starting point check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_update_start: >-
+      {{ dict(verify_update_start_read.results | map(attribute='item')
+        | zip(verify_update_start_read.results
+          | map(attribute='content', default='') | map('b64decode'))) }}
+    verify_update_start_images: >-
+      {{ verify_update_start['pre-update-images'].splitlines()
+        | map('trim') | select | list }}
+    verify_check: >-
+      The update's backup holds pre-update-commit with {{ verify_update_old_ref }},
+      that ref's compose.yaml and compose.production.yaml, and
+      pre-update-images with the images it pins, sead-core's among them
+    verify_ok: >-
+      {{ verify_update_start['pre-update-commit'] | trim == verify_update_old_ref
+        and verify_update_start['pre-update-compose.yaml']
+          == verify_update_old['compose.yaml']
+        and verify_update_start['pre-update-compose.production.yaml']
+          == verify_update_old['compose.production.yaml']
+        and verify_update_old_images['sead-core'] in verify_update_start_images
+        and verify_update_start_images
+          | difference(verify_update_old_images.values()) | length == 0 }}

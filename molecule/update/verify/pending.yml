@@ -1,0 +1,12 @@
+---
+# Makes an update pending without moving the stack off the new ref's images:
+# puts the old ref's compose.production.yaml back in the stack's directory, so
+# the installed Compose files differ from the inventory's ref and the update
+# role has something to update. Reads verify_update_old.
+- name: Put the old ref's compose.production.yaml back
+  ansible.builtin.copy:
+    content: "{{ verify_update_old['compose.production.yaml'] }}"
+    dest: "{{ verify_update_dir }}/compose.production.yaml"
+    owner: root
+    group: root
+    mode: "0644"

@@ -1,0 +1,13 @@
+---
+# Lists the update's backups, the directories under the backup directory,
+# into verify_update_backups, sorted by name, which is the backup's UTC time.
+- name: List the update's backups
+  ansible.builtin.find:
+    paths: "{{ verify_update_backup_root }}"
+    file_type: directory
+  register: verify_update_found
+
+- name: Keep the backups, oldest first
+  ansible.builtin.set_fact:
+    verify_update_backups: >-
+      {{ verify_update_found.files | map(attribute='path') | sort }}

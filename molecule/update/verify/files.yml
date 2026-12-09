@@ -1,0 +1,21 @@
+---
+# Checks that the stack's two Compose files are the inventory's ref's. Reads
+# verify_update_new.
+- name: Read the stack's Compose files
+  ansible.builtin.slurp:
+    path: "{{ verify_update_dir }}/{{ item }}"
+  register: verify_update_files_read
+  failed_when: false
+  loop: [compose.yaml, compose.production.yaml]
+
+- name: Record the Compose files check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_check: >-
+      The stack's compose.yaml and compose.production.yaml are the files at
+      stardome-sead {{ install_sead_ref }}
+    verify_ok: >-
+      {{ verify_update_files_read.results | map(attribute='content', default='')
+          | map('b64decode') | list
+        == [verify_update_new['compose.yaml'],
+          verify_update_new['compose.production.yaml']] }}

@@ -1,0 +1,52 @@
+---
+# Checks that an update with the enrolled edge's input, install_edge_authorized
+# true, keeps the edge profile and the full gateway health check in .env, and
+# starts the stack with edge-service: the update never resets the input. In
+# the scenario edge-service can't become healthy, since the throwaway org
+# never enrolls the edge, so the start may fail; the check asserts what .env
+# holds and that Compose created edge-service, which it does only under the
+# edge profile. It leaves the stack degraded, so it runs last. A dynamic
+# include passes neither ignore_errors nor register to the role's tasks, so
+# rescue catches the failure.
+- name: Make an update pending
+  ansible.builtin.include_tasks: pending.yml
+
+- name: Run the role with the enrolled edge's input
+  block:
+    - name: Run the role with install_edge_authorized true
+      ansible.builtin.include_role:
+        name: update
+      # The update role runs the install role with the inventory's inputs, so a
+      # check that changes one names the install role's variable. Goes once the
+      # update role takes an input of its own for it.
+      vars:
+        install_edge_authorized: true  # noqa: var-naming[no-role-prefix]
+  rescue:
+    - name: Note that the start failed, as an edge that isn't enrolled makes it
+      ansible.builtin.set_fact:
+        verify_update_enrolled_failed: true
+
+- name: Read the stack's containers after the run
+  ansible.builtin.include_tasks: containers.yml
+
+- name: Read the stack's .env
+  ansible.builtin.slurp:
+    path: "{{ verify_update_dir }}/.env"
+  register: verify_update_enrolled_env
+  failed_when: false
+
+- name: Record the enrolled update check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_update_env_lines: >-
+      {{ (verify_update_enrolled_env.content | default('') | b64decode)
+        .splitlines() }}
+    verify_check: >-
+      An update with install_edge_authorized true starts the stack with the
+      edge profile, and keeps COMPOSE_PROFILES='edge' and the full
+      GATEWAY_HEALTH_BACKENDS in .env
+    verify_ok: >-
+      {{ 'edge-service' in verify_update_containers
+        and "COMPOSE_PROFILES='edge'" in verify_update_env_lines
+        and "GATEWAY_HEALTH_BACKENDS='sead-core,edge-service,storage,source-data'"
+          in verify_update_env_lines }}

@@ -1,0 +1,40 @@
+---
+# Checks that the converge's update took a backup first: its backup holds a
+# copy of sead.db and of sourcedata.db that each pass SQLite's integrity
+# check, and no edge.db, which no backup may hold. pin-service.db isn't
+# expected: pin-service can't create it on a fresh node, so the backup script
+# skips it. Reads verify_update_backup.
+#
+# No module of ansible-core reads an SQLite database, so Python does, and
+# opens each copy read-only.
+- name: Check each copy's integrity
+  ansible.builtin.command:
+    argv:
+      - python3
+      - -c
+      - |
+        import sqlite3, sys
+        db = sqlite3.connect("file:" + sys.argv[1] + "?mode=ro", uri=True)
+        print(db.execute("PRAGMA integrity_check").fetchone()[0])
+      - "{{ verify_update_backup }}/{{ item }}"
+  register: verify_update_integrity
+  changed_when: false
+  failed_when: false
+  loop: [sead.db, sourcedata.db]
+
+- name: Read whether the backup holds edge.db
+  ansible.builtin.stat:
+    path: "{{ verify_update_backup }}/edge.db"
+  register: verify_update_edge_copy
+
+- name: Record the backup check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_check: >-
+      The update's backup holds sead.db and sourcedata.db, each passing
+      SQLite's integrity check, and no edge.db
+    verify_ok: >-
+      {{ verify_update_backup | length > 0
+        and verify_update_integrity.results | map(attribute='stdout', default='')
+          | select('equalto', 'ok') | list | length == 2
+        and not verify_update_edge_copy.stat.exists }}

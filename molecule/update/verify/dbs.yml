@@ -1,0 +1,15 @@
+---
+# Checks that the update compared the same databases before and after it:
+# sead.db and sourcedata.db. edge.db doesn't exist until the edge is
+# enrolled, and pin-service.db while pin-service can't create it on a fresh
+# node, so both are counted as absent. A fix that lets pin-service create its
+# database changes this check. Reads the counts rows.yml kept.
+- name: Record the databases check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_check: >-
+      row-counts-before and row-counts-after count the same databases, sead.db
+      and sourcedata.db
+    verify_ok: >-
+      {{ verify_update_before_dbs == ['sead.db', 'sourcedata.db']
+        and verify_update_after_dbs == verify_update_before_dbs }}
