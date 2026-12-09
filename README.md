@@ -11,6 +11,14 @@ To contribute to the collection, see [CONTRIBUTING.md](CONTRIBUTING.md).
 - ansible-core 2.22 or later on the machine that runs the playbook.
 - Hosts that run Ubuntu 26.04, which the roles are tested on.
 - SSH access to each host as a user who can run commands with `sudo`.
+- One SEAD stack on each host. Two clones of the
+  [SEAD stack](https://github.com/Stardome-technology/stardome-sead) on one
+  host aren't supported. The stack's `compose.yaml` fixes the names of the
+  volume `stardome-sead_edge_data` and the network `sead-network`, so a second
+  clone shares both with the first, even under another `COMPOSE_PROJECT_NAME`.
+  The volume holds `edge.db`, edge-service's XMSS key index. Two edge-services
+  on one `edge.db` are two writers on one index, so they reuse XMSS leaves, and
+  a reused leaf can let others forge the edge's signatures.
 
 ## Install
 
@@ -341,17 +349,10 @@ group that the gateway's image runs as. To use another group, set
   required variables of every service in `compose.yaml`. Without `.env`, the
   hook installs the new files but can't restart the gateway, and certbot logs
   the error.
-  The SEAD stack's `compose.yaml` names its Compose project `stardome-sead`, so
-  two clones of the stack on one host share one project: `docker compose up` in
-  one clone replaces the other clone's containers, and the hook restarts
-  whichever `gateway` container the project holds. If the host holds another
-  clone of the SEAD stack, running or not, set `COMPOSE_PROJECT_NAME` to a
-  different name in the `.env` of a clone that hasn't run yet, before its first
-  `docker compose up`. If both clones have already run, they share one set of
-  containers and named volumes, and Compose doesn't move them to a new project
-  name: run `docker compose down`, which stops the shared containers, then set
-  the name in one clone. That clone starts on new named volumes, and the other
-  clone keeps the existing ones.
+  The hook restarts the `gateway` service of the Compose project in the stack's
+  directory, which the stack's `compose.yaml` names `stardome-sead`. This is
+  one more reason to run only one SEAD stack on each host, as
+  [Requirements](#requirements) says.
 
 With `acme_http01`, the node's domain must point at the host, and port 80 must
 stay open to the internet, because certbot uses it for each renewal.
