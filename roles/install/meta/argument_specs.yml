@@ -6,7 +6,8 @@ argument_specs:
       - Installs the SEAD stack's Compose files at a pinned stardome-sead
         commit in the node stack's directory, writes its C(.env), the
         gateway's auth secret and metrics token in C(secrets/), and
-        edge-service's three key files in C(install_key_dir).
+        edge-service's key files in C(install_key_dir), those that the
+        pinned C(compose.yaml) asks for.
       - Creates the external volume C(stardome-sead_edge_data) when it is
         missing, then starts the stack and waits until each service is
         healthy or running. edge-service starts only when
@@ -20,10 +21,15 @@ argument_specs:
     options:
       install_sead_ref:
         type: str
-        default: 47e799c2789c2ad9c9f0a5f5684ed972fbcd846e
+        default: 00e111fd3ca1ab8f3745fb0ee3bbfd3518427b7d
         description:
           - The stardome-sead commit whose C(compose.yaml) and
             C(compose.production.yaml) the role installs, a full SHA.
+          - The default comes after stardome-sead's token-key cutover, so
+            the role writes the edge's token keys and no org key. Before
+            moving a node to it, run sead-core 1.4.0 or later on every node.
+            C(47e799c2789c2ad9c9f0a5f5684ed972fbcd846e), from before the
+            cutover, keeps the org's keys on the edge.
       install_stack_dir:
         type: path
         required: true
@@ -100,20 +106,6 @@ argument_specs:
             stack starts with edge-service, and the gateway's health check,
             C(GATEWAY_HEALTH_BACKENDS), includes it. When false, both leave
             edge-service out.
-      install_org_public_key:
-        type: str
-        required: true
-        description:
-          - The org's public key in hex, written to C(org_public_key.hex).
-      install_org_signing_key:
-        type: str
-        required: true
-        no_log: true
-        description:
-          - The org's signing key in hex, a secret, written to
-            C(org_signing_key.hex).
-          - It goes on every host the role runs on, so run the role only on
-            the org's edge hosts.
       install_edge_signing_key:
         type: str
         required: true
@@ -121,6 +113,36 @@ argument_specs:
         description:
           - This edge's signing key in hex, a secret, written to
             C(edge_signing_key.hex).
+      install_token_signing_key:
+        type: str
+        no_log: true
+        description:
+          - This edge's token signing key in hex, a secret, written to
+            C(token_signing_key.hex).
+          - Required when C(install_sead_ref) comes after the token-key
+            cutover, as the default does.
+      install_token_public_key:
+        type: str
+        description:
+          - The public key of this edge's token signing key in hex, written
+            to C(token_public_key.hex).
+          - Required when C(install_sead_ref) comes after the token-key
+            cutover, as the default does.
+      install_org_signing_key:
+        type: str
+        no_log: true
+        description:
+          - The org's signing key in hex, a secret, written to
+            C(org_signing_key.hex).
+          - Required only when C(install_sead_ref) comes before the
+            token-key cutover. It then goes on every host the role runs on,
+            so run the role only on the org's edge hosts.
+      install_org_public_key:
+        type: str
+        description:
+          - The org's public key in hex, written to C(org_public_key.hex).
+          - Required only when C(install_sead_ref) comes before the
+            token-key cutover.
       install_sead_auth_secret:
         type: str
         required: true

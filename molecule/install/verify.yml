@@ -4,17 +4,19 @@
 # stopping at the first. Verify loads no role, so it reads no role default: the
 # pinned ref is a literal here, and a bump of install_sead_ref changes it too.
 # The checks of the running stack read its containers once, as the converge
-# left them. The last three checks run the role again with other inputs: the
-# enrolled rerun leaves the stack degraded, and the secret check overwrites the
-# installed gateway secrets and keys before its run fails, so they run last, in
-# this order. It runs as root, since only root and the containers' user can
+# left them. The last four checks run the role again with other inputs: the
+# old ref's rerun moves the stack to that ref's images, the enrolled rerun
+# leaves the stack degraded, and the secret check overwrites the installed
+# gateway secrets and keys before its run fails, so they run last, in this
+# order. It runs as root, since only root and the containers' user can
 # read the key files.
 - name: Verify
   hosts: all
   gather_facts: false
   become: true
   vars:
-    verify_install_ref: 47e799c2789c2ad9c9f0a5f5684ed972fbcd846e
+    verify_install_ref: 00e111fd3ca1ab8f3745fb0ee3bbfd3518427b7d
+    verify_install_old_ref: 47e799c2789c2ad9c9f0a5f5684ed972fbcd846e
     verify_install_dir: /opt/stardome-sead
     verify_install_secrets: /opt/stardome-sead/secrets
   tasks:
@@ -45,14 +47,17 @@
         - what: The edge signing key file
           name: edge_signing_key.hex
           content: "{{ install_edge_signing_key }}"
-        - what: The org signing key file
-          name: org_signing_key.hex
-          content: "{{ install_org_signing_key }}"
-        - what: The org public key file
-          name: org_public_key.hex
-          content: "{{ install_org_public_key }}"
+        - what: The token signing key file
+          name: token_signing_key.hex
+          content: "{{ install_token_signing_key }}"
+        - what: The token public key file
+          name: token_public_key.hex
+          content: "{{ install_token_public_key }}"
       loop_control:
         label: "{{ item.name }}"
+
+    - name: The key directory holds no org key file
+      ansible.builtin.include_tasks: verify/no_org_key.yml
 
     - name: Each gateway secret file holds the inventory's value, the containers' user's, mode 0400
       ansible.builtin.include_tasks: ../shared/verify/file.yml
@@ -114,6 +119,9 @@
 
     - name: A stack directory that doesn't exist fails the role, naming it
       ansible.builtin.include_tasks: verify/missing.yml
+
+    - name: A rerun at a ref from before the token-key cutover still writes the org's key files
+      ansible.builtin.include_tasks: verify/old_ref.yml
 
     - name: A rerun with the enrolled edge's input keeps the edge profile in .env
       ansible.builtin.include_tasks: verify/enrolled.yml

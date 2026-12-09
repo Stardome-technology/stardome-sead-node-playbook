@@ -61,16 +61,16 @@
   ansible.builtin.include_tasks: ../../shared/verify/record.yml
   vars:
     verify_check: >-
-      Compose gives edge-service's three secrets the key files in
-      {{ install_key_dir }}
+      Compose gives edge-service exactly edge_signing_key, token_signing_key
+      and token_public_key, from the key files in {{ install_key_dir }}
     verify_ok: >-
       {{ verify_install_edge_secrets | length == 3
         and verify_install_edge_secrets.edge_signing_key.file | default('')
           == install_key_dir ~ '/edge_signing_key.hex'
-        and verify_install_edge_secrets.org_signing_key.file | default('')
-          == install_key_dir ~ '/org_signing_key.hex'
-        and verify_install_edge_secrets.org_public_key.file | default('')
-          == install_key_dir ~ '/org_public_key.hex' }}
+        and verify_install_edge_secrets.token_signing_key.file | default('')
+          == install_key_dir ~ '/token_signing_key.hex'
+        and verify_install_edge_secrets.token_public_key.file | default('')
+          == install_key_dir ~ '/token_public_key.hex' }}
 
 - name: Record the gateway secrets check
   ansible.builtin.include_tasks: ../../shared/verify/record.yml

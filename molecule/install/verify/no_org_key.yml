@@ -1,0 +1,22 @@
+---
+# Checks that the key directory holds neither org key file, since at a ref
+# that signs edge-service's tokens with a per-edge token key the edge holds no
+# org key. The token key file checks are its positive control: they read the
+# same directory and find the files the pinned ref asks for.
+- name: Read whether each org key file exists
+  ansible.builtin.stat:
+    path: "{{ install_key_dir }}/{{ item }}"
+  register: verify_install_org_files
+  loop:
+    - org_signing_key.hex
+    - org_public_key.hex
+
+- name: Record the no org key check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_check: >-
+      The key directory {{ install_key_dir }} holds neither org_signing_key.hex
+      nor org_public_key.hex
+    verify_ok: >-
+      {{ verify_install_org_files.results
+        | selectattr('stat.exists') | list | length == 0 }}

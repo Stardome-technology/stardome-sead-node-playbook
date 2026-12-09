@@ -29,17 +29,18 @@ gateway_tls_key: "{{ lookup('pipe', '<command that prints the key>') | register_
 install_stack_dir: <path of the SEAD stack's clone>
 install_key_dir: <path of the SEAD stack's clone>/keys
 
-# The org's ID and public key, and its signing key, a secret. The role writes
-# the signing key on every host it runs on, so list only the org's edge hosts.
+# The org's ID.
 install_org_id: <org ID, 64 hex digits>
-install_org_public_key: <org public key, in hex>
-install_org_signing_key: "{{ lookup('pipe', '<command that prints it>') | register_secret }}"
 
-# The edge's ID, its signing key, a secret, and the multiaddr other nodes reach
-# its gossip on. Each host has its own: with more than one host, set these
-# three in host_vars.
+# The edge's ID, its signing key and its token signing key, both secrets, the
+# token key's public key, and the multiaddr other nodes reach its gossip on.
+# Each host has its own: with more than one host, set these five in host_vars.
+# At an install_sead_ref from before the token-key cutover, set the org's
+# install_org_signing_key and install_org_public_key instead of the token keys.
 install_edge_id: <edge ID, 64 hex digits>
 install_edge_signing_key: "{{ lookup('pipe', '<command that prints it>') | register_secret }}"
+install_token_signing_key: "{{ lookup('pipe', '<command that prints it>') | register_secret }}"
+install_token_public_key: <edge token public key, in hex>
 install_gossip_advertise: /ip4/<public address>/tcp/31002
 
 # The gateway's auth secret and the token its /metrics asks for, both secrets.
