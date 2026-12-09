@@ -1,4 +1,33 @@
 ---
+# The file module gives every parent it creates the owner and mode of the
+# directory it was asked for, so a missing parent would end up 10001:10001,
+# mode 0700, and only root could reach what an operator keeps there. The role
+# creates each missing parent first as root's, mode 0755, and never changes a
+# parent that exists, such as a clone of the stack the operator owns.
+- name: Read the parent of each directory
+  ansible.builtin.stat:
+    path: "{{ item | dirname }}"
+    get_checksum: false
+    get_mime: false
+    get_attributes: false
+  loop:
+    - "{{ directories_gossip_identity_dir }}"
+    - "{{ directories_key_dir }}"
+    - "{{ directories_backup_dir }}"
+  register: directories_parents
+
+- name: Create each missing parent as root's, mode 0755
+  ansible.builtin.file:
+    path: "{{ item.item | dirname }}"
+    state: directory
+    owner: 0
+    group: 0
+    mode: "0755"
+  loop: "{{ directories_parents.results }}"
+  loop_control:
+    label: "{{ item.item | dirname }}"
+  when: not item.stat.exists
+
 - name: Create the gossip identity directory
   ansible.builtin.file:
     path: "{{ directories_gossip_identity_dir }}"
