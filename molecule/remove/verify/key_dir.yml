@@ -1,0 +1,32 @@
+---
+# Checks that the key-file directory holds only the file the converge added
+# that isn't the node's: every key file of the node is gone, the org key file
+# left from before the token-key cutover, which .env no longer names,
+# included, and the operator's note stays with its content.
+- name: List the key-file directory
+  ansible.builtin.find:
+    paths: "{{ remove_key_dir }}"
+    file_type: any
+    hidden: true
+  register: verify_remove_key_dir
+
+- name: Read the operator's note
+  ansible.builtin.slurp:
+    path: "{{ remove_key_dir }}/operator-note.txt"
+  register: verify_remove_note
+  failed_when: false
+
+- name: Record the key-file directory check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_remove_left: >-
+      {{ verify_remove_key_dir.files | map(attribute='path') | map('basename')
+        | sort }}
+    verify_check: >-
+      The key-file directory {{ remove_key_dir }} keeps only operator-note.txt,
+      unchanged, and no key file, the leftover org_signing_key.hex included;
+      found: {{ verify_remove_left | join(', ') or 'nothing' }}
+    verify_ok: >-
+      {{ verify_remove_left == ['operator-note.txt']
+        and (verify_remove_note.content | default('') | b64decode)
+          == "An operator's note, not the node's.\n" }}

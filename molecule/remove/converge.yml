@@ -1,0 +1,72 @@
+---
+# Installs the stack as the site and install playbooks would, then removes it.
+# Before the remove role runs, the first converge adds what a node can hold
+# beyond a fresh install: a created edge-service container, which the edge
+# profile alone starts, an org key file left from a ref before the token-key
+# cutover, which .env no longer names, and a file in the key-file directory
+# that isn't the node's.
+#
+# Only the first converge installs and adds them, behind a marker it writes on
+# the controller once they are in place, so the idempotence and check runs see
+# the remove role alone, with nothing left to remove. Molecule's destroy
+# removes the marker with the rest of the ephemeral directory.
+- name: Converge
+  hosts: all
+  gather_facts: false
+  become: true
+  vars:
+    converge_marker: >-
+      {{ lookup('ansible.builtin.env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}/remove-installed
+  tasks:
+    - name: Read whether the first converge installed the stack
+      ansible.builtin.stat:
+        path: "{{ converge_marker }}"
+      register: converge_installed
+      delegate_to: localhost
+      become: false
+
+    - name: Install the stack and add what a node can hold beyond it
+      when: not converge_installed.stat.exists
+      block:
+        - name: Prepare the host and install the stack
+          ansible.builtin.include_role:
+            name: "{{ converge_role }}"
+          loop: [docker, directories, gateway_tls, install]
+          loop_control:
+            loop_var: converge_role
+
+        # No module of ansible-core manages a Compose project, so docker
+        # compose runs.
+        - name: Create edge-service's container, as the edge profile would
+          ansible.builtin.command:
+            argv: [docker, compose, --profile, edge, create, edge-service]
+            chdir: "{{ install_stack_dir }}"
+          changed_when: true
+
+        - name: Add an org key file left from a ref before the token-key cutover
+          ansible.builtin.copy:
+            content: "{{ '0123abcd' * 8 }}\n"
+            dest: "{{ install_key_dir }}/org_signing_key.hex"
+            owner: 10001
+            group: 10001
+            mode: "0400"
+
+        - name: Add a file that isn't the node's to the key-file directory
+          ansible.builtin.copy:
+            content: "An operator's note, not the node's.\n"
+            dest: "{{ install_key_dir }}/operator-note.txt"
+            owner: root
+            group: root
+            mode: "0644"
+
+        - name: Record that the first converge installed the stack
+          ansible.builtin.copy:
+            content: "installed\n"
+            dest: "{{ converge_marker }}"
+            mode: "0644"
+          delegate_to: localhost
+          become: false
+
+    - name: Remove the node
+      ansible.builtin.include_role:
+        name: remove

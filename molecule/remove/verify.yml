@@ -1,0 +1,85 @@
+---
+# Runs each check and records its result, then asserts every result at the
+# end, so one run reports each failed check with its own message instead of
+# stopping at the first. The first checks read the node as the converge's
+# remove run left it. The stack is then installed again for the refusals,
+# which run the role with other inputs: with neither gate input, then while
+# another project's container uses edge_data, then, as that refusal's
+# positive control, with that container gone and the revocation accepted. It
+# runs as root, since only root and the containers' user can read the key
+# files.
+- name: Verify
+  hosts: all
+  gather_facts: false
+  become: true
+  vars:
+    verify_remove_other: sead-other-edge-reader
+    verify_remove_node_files:
+      - "{{ remove_key_dir }}/edge_signing_key.hex"
+      - "{{ remove_key_dir }}/token_signing_key.hex"
+      - "{{ remove_key_dir }}/token_public_key.hex"
+      - "{{ remove_key_dir }}/org_signing_key.hex"
+      - "{{ remove_key_dir }}/org_public_key.hex"
+      - "{{ directories_gossip_identity_dir }}/gossip-identity.key"
+      - "{{ remove_stack_dir }}/secrets/sead_auth_secret"
+      - "{{ remove_stack_dir }}/secrets/gateway_metrics_token"
+      - "{{ remove_stack_dir }}/.env"
+  tasks:
+    - name: Read what the node holds after the converge's remove run
+      ansible.builtin.include_tasks: verify/state.yml
+
+    - name: No container of the node's project is left, edge-service's included
+      ansible.builtin.include_tasks: verify/containers.yml
+
+    - name: No volume of the node's project is left, edge_data included
+      ansible.builtin.include_tasks: verify/volumes.yml
+
+    - name: The key-file directory keeps only the file that isn't the node's
+      ansible.builtin.include_tasks: verify/key_dir.yml
+
+    - name: The gossip identity key, the gateway's secrets and .env are gone
+      ansible.builtin.include_tasks: verify/secrets.yml
+
+    - name: The TLS pair gateway_tls installed is unchanged
+      ansible.builtin.include_tasks: ../shared/verify/file.yml
+      vars:
+        verify_file: "{{ item.what }}"
+        verify_file_path: "{{ remove_stack_dir }}/secrets/{{ item.name }}"
+        verify_file_content: "{{ item.content }}"
+        verify_file_holds: the pair gateway_tls installed
+        verify_file_owner: 0
+        verify_file_group: 10001
+        verify_file_mode: "0640"
+      loop:
+        - what: The gateway's certificate
+          name: server.crt
+          content: "{{ gateway_tls_cert }}"
+        - what: The gateway's key
+          name: server.key
+          content: "{{ gateway_tls_key }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: The Compose files and the site playbook's directories stay
+      ansible.builtin.include_tasks: verify/kept.yml
+
+    - name: Install the stack again for the refusals
+      ansible.builtin.include_tasks: verify/reinstall.yml
+
+    - name: With neither gate input, the role fails and removes nothing
+      ansible.builtin.include_tasks: verify/ungated.yml
+
+    - name: While another project uses edge_data, the role fails naming its container
+      ansible.builtin.include_tasks: verify/shared.yml
+
+    - name: With that container gone and the revocation accepted, the role removes the node
+      ansible.builtin.include_tasks: verify/revoked.yml
+
+    - name: Every check holds
+      ansible.builtin.assert:
+        that: item.ok
+        fail_msg: "Failed: {{ item.check }}"
+        quiet: true
+      loop: "{{ verify_results }}"
+      loop_control:
+        label: "{{ item.check }}"

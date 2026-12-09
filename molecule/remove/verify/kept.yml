@@ -1,0 +1,38 @@
+---
+# Checks that the role keeps what isn't the node's state: the Compose files,
+# which hold no secret, and the directories the directories and gateway_tls
+# roles own, so the site and install playbooks can set the host up again.
+- name: Read the Compose files and the directories
+  ansible.builtin.stat:
+    path: "{{ item.path }}"
+  register: verify_remove_kept
+  loop:
+    - path: "{{ remove_stack_dir }}/compose.yaml"
+      type: isreg
+    - path: "{{ remove_stack_dir }}/compose.production.yaml"
+      type: isreg
+    - path: "{{ remove_stack_dir }}/secrets"
+      type: isdir
+    - path: "{{ remove_key_dir }}"
+      type: isdir
+    - path: "{{ directories_gossip_identity_dir }}"
+      type: isdir
+  loop_control:
+    label: "{{ item.path }}"
+
+- name: Record the kept files check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_remove_missing: >-
+      {%- set missing = [] -%}
+      {%- for result in verify_remove_kept.results -%}
+      {%- if not result.stat[result.item.type] | default(false) -%}
+      {{- missing.append(result.item.path) or '' -}}
+      {%- endif -%}
+      {%- endfor -%}
+      {{- missing -}}
+    verify_check: >-
+      compose.yaml, compose.production.yaml, secrets/, the key-file directory
+      and the gossip identity directory stay; missing:
+      {{ verify_remove_missing | join(', ') or 'none' }}
+    verify_ok: "{{ verify_remove_missing | length == 0 }}"

@@ -1,0 +1,12 @@
+---
+# Checks that no container of the node's Compose project is left, the
+# edge-service container that the converge created under the edge profile
+# included. Reads verify_remove_state.
+- name: Record the containers check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_check: >-
+      No container of the Compose project {{ install_compose_project_name }}
+      is left, edge-service's included; found:
+      {{ verify_remove_state.containers | join(', ') or 'none' }}
+    verify_ok: "{{ verify_remove_state.containers | length == 0 }}"

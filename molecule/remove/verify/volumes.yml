@@ -1,0 +1,16 @@
+---
+# Checks that no volume of the node is left: none labelled with its Compose
+# project, and not the external edge_data volume, which holds edge.db under
+# a fixed name. Reads verify_remove_state.
+- name: Record the volumes check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_check: >-
+      No volume of the Compose project {{ install_compose_project_name }} is
+      left, and no stardome-sead_edge_data; found:
+      {{ (verify_remove_state.volumes
+        + (['stardome-sead_edge_data'] if verify_remove_state.edge_data else []))
+        | join(', ') or 'none' }}
+    verify_ok: >-
+      {{ verify_remove_state.volumes | length == 0
+        and not verify_remove_state.edge_data }}
