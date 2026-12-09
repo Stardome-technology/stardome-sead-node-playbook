@@ -1,0 +1,28 @@
+---
+argument_specs:
+  main:
+    short_description: Update the SEAD stack to the pinned stardome-sead commit
+    description:
+      - Updates a node the C(install) role set up to the Compose files at
+        C(install_sead_ref), as SEAD's update procedure does. It reads the
+        C(install) role's inputs and runs that role with them.
+      - Does nothing when the installed Compose files are already those at
+        C(install_sead_ref).
+      - Otherwise it installs C(sqlite3) from Ubuntu's archive, backs up the
+        databases with the stack's own backup script at C(install_sead_ref),
+        and records beside the backup the commit, the images and the Compose
+        files the node ran before, and each table's row count. It then pulls
+        the new images, runs the C(install) role, counts the rows again, and
+        fails, naming the table, when a table lost rows.
+      - It refuses, changing nothing, when C(install_compose_project_name)
+        isn't C(stardome-sead), since the backup script reads only that
+        project's volumes, or when the stack's directory holds no
+        C(.sead-ref), since the backup couldn't record the commit the node
+        runs.
+    options:
+      update_backup_dir:
+        type: path
+        default: /var/backups/sead
+        description:
+          - The directory the backup script writes each backup into, its
+            C(BACKUP_ROOT), the same path as C(directories_backup_dir).

@@ -1,0 +1,20 @@
+---
+# Counts every table's rows into __update_counts_file in the update's backup,
+# and keeps its lines in __update_counts_lines.
+- name: Count every table's rows for {{ __update_counts_file }}
+  ansible.builtin.script:
+    cmd: row_counts.sh {{ __update_project | quote }}
+  register: __update_counts
+  changed_when: false
+
+- name: Write {{ __update_counts_file }}
+  ansible.builtin.copy:
+    content: "{{ __update_counts.stdout }}"
+    dest: "{{ __update_backup }}/{{ __update_counts_file }}"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Keep the counts of {{ __update_counts_file }}
+  ansible.builtin.set_fact:
+    __update_counts_lines: "{{ __update_counts.stdout_lines }}"

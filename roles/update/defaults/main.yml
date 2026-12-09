@@ -1,0 +1,9 @@
+---
+# Updating the SEAD stack on a host the install role set up. The role reads
+# the install role's inputs from the inventory, install_sead_ref,
+# install_stack_dir and install_compose_project_name among them, and runs the
+# install role with them, so it declares only its own inputs here.
+
+# The directory the stack's backup script writes each backup into, its
+# BACKUP_ROOT, the same path as directories_backup_dir.
+update_backup_dir: /var/backups/sead

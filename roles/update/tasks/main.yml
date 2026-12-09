@@ -1,3 +1,211 @@
 ---
-# Empty until the role's tasks exist.
-[]
+# Updates the stack as SEAD's update procedure does: backup, record the
+# starting point, count rows, pull, start, count again. The checks that refuse
+# come before any change, and a node whose Compose files are already the
+# pinned ref's is left alone, with no backup.
+
+# The inventory may leave an input of the install role unset, which then takes
+# that role's default. The update role reads them before it runs that role, so
+# it reads the same defaults.
+- name: Read the install role's defaults
+  ansible.builtin.set_fact:
+    __update_install_defaults: >-
+      {{ lookup('ansible.builtin.file', role_path ~ '/../install/defaults/main.yml')
+        | from_yaml }}
+
+- name: Keep the ref to update to and the Compose project's name
+  ansible.builtin.set_fact:
+    __update_ref: >-
+      {{ install_sead_ref
+        | default(__update_install_defaults.install_sead_ref) }}
+    __update_project_name: >-
+      {{ install_compose_project_name
+        | default(__update_install_defaults.install_compose_project_name) }}
+
+- name: Refuse a Compose project other than the one the backup script reads
+  ansible.builtin.assert:
+    that: __update_project_name == __update_project
+    fail_msg: >-
+      Refusing to update: install_compose_project_name is
+      {{ __update_project_name }}, but the stack's backup script reads only
+      the volumes of the Compose project {{ __update_project }}. Nothing was
+      changed.
+    quiet: true
+
+# uri reads the files even under --check, since it changes nothing.
+- name: Read the Compose files at the pinned ref
+  ansible.builtin.uri:
+    url: "{{ __update_raw_base }}/{{ __update_ref }}/{{ item }}"
+    return_content: true
+  register: __update_pinned
+  check_mode: false
+  changed_when: false
+  loop: "{{ __update_compose_files }}"
+
+- name: Read the installed Compose files
+  ansible.builtin.slurp:
+    path: "{{ install_stack_dir }}/{{ item }}"
+  register: __update_installed
+  loop: "{{ __update_compose_files }}"
+
+- name: Stop when the installed Compose files are the pinned ref's
+  ansible.builtin.meta: end_role
+  when: >-
+    __update_pinned.results | map(attribute='content') | list
+    == __update_installed.results | map(attribute='content') | map('b64decode') | list
+
+# The backup records the commit the node ran from .sead-ref, and a backup
+# without it can't be rolled back to. It comes after the stop above, so a node
+# with nothing to update passes whether or not it has the file.
+- name: Read the stack's .sead-ref
+  ansible.builtin.stat:
+    path: "{{ install_stack_dir }}/.sead-ref"
+  register: __update_ref_file
+
+- name: Refuse a node with no record of the commit it runs
+  ansible.builtin.assert:
+    that: __update_ref_file.stat.exists
+    fail_msg: >-
+      Refusing to update: {{ install_stack_dir }}/.sead-ref is missing, so
+      the backup couldn't record the commit the node runs. Run the install
+      playbook at the commit the node runs, then update. Nothing was changed.
+    quiet: true
+
+# Unpinned: Ubuntu's archive drops each superseded build of sqlite3 a few days
+# after its replacement, so an exact pin would stop installing.
+- name: Install sqlite3
+  ansible.builtin.apt:
+    name: sqlite3
+    state: present
+    update_cache: true
+    install_recommends: false
+
+- name: Back up the databases and record the starting point
+  block:
+    - name: Create a directory for the backup script
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: sead-update.
+      register: __update_tmp
+
+    - name: Download the backup script at the pinned ref
+      ansible.builtin.get_url:
+        url: "{{ __update_raw_base }}/{{ __update_ref }}/scripts/{{ item }}"
+        dest: "{{ __update_tmp.path }}/{{ item }}"
+        mode: "0700"
+      loop: "{{ __update_backup_files }}"
+
+    # The script prints its destination on stderr. No module wraps it.
+    - name: Back up the databases
+      ansible.builtin.command:
+        argv: [bash, "{{ __update_tmp.path }}/backup_databases.sh"]
+      environment:
+        BACKUP_ROOT: "{{ update_backup_dir }}"
+      register: __update_backup_run
+      changed_when: true
+
+  always:
+    - name: Delete the backup script's directory
+      ansible.builtin.file:
+        path: "{{ __update_tmp.path }}"
+        state: absent
+      when: __update_tmp.path is defined
+
+- name: Keep the backup's directory
+  ansible.builtin.set_fact:
+    __update_backup: >-
+      {{ __update_backup_run.stderr
+        | regex_findall('==> backup destination: (\S+)') | last }}
+
+- name: Record the commit the node ran before the update
+  ansible.builtin.copy:
+    src: "{{ install_stack_dir }}/.sead-ref"
+    remote_src: true
+    dest: "{{ __update_backup }}/pre-update-commit"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Record the Compose files the node ran before the update
+  ansible.builtin.copy:
+    src: "{{ install_stack_dir }}/{{ item }}"
+    remote_src: true
+    dest: "{{ __update_backup }}/pre-update-{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ __update_compose_files }}"
+
+# No module of ansible-core reads Compose's configuration, so docker runs.
+- name: Read the images the node ran before the update
+  ansible.builtin.command:
+    argv: [docker, compose, config, --images]
+    chdir: "{{ install_stack_dir }}"
+  register: __update_images
+  changed_when: false
+
+- name: Record the images the node ran before the update
+  ansible.builtin.copy:
+    content: "{{ __update_images.stdout }}\n"
+    dest: "{{ __update_backup }}/pre-update-images"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Count every table's rows before the update
+  ansible.builtin.include_tasks: counts.yml
+  vars:
+    __update_counts_file: row-counts-before
+
+- name: Keep the counts before the update
+  ansible.builtin.set_fact:
+    __update_before_lines: "{{ __update_counts_lines }}"
+
+# Pulled while the stack still runs, so a registry or network failure shows
+# before any service restarts. No module of ansible-core pulls an image, so
+# docker runs.
+- name: Pull each image the pinned ref's compose.production.yaml pins
+  ansible.builtin.command:
+    argv: [docker, pull, "{{ item }}"]
+  register: __update_pull
+  changed_when: __update_pull.stdout is search('Downloaded newer image')
+  loop: >-
+    {{ (__update_pinned.results | selectattr('item', 'equalto', 'compose.production.yaml')
+      | map(attribute='content') | first | from_yaml).services
+      | dict2items | map(attribute='value.image', default='')
+      | select | unique | list }}
+
+- name: Install the pinned ref's files and start the stack
+  ansible.builtin.include_role:
+    name: install
+
+- name: Count every table's rows after the update
+  ansible.builtin.include_tasks: counts.yml
+  vars:
+    __update_counts_file: row-counts-after
+
+- name: Fail when a table lost rows
+  ansible.builtin.assert:
+    that: __update_lost | length == 0
+    fail_msg: >-
+      The update lost rows: {{ __update_lost }}. Take no further writes, and
+      roll back from {{ __update_backup }}.
+    quiet: true
+  vars:
+    __update_before: "{{ __update_before_lines | map('split') | list }}"
+    __update_after: "{{ __update_counts_lines | map('split') | list }}"
+    __update_lost: >-
+      {%- set after = {} -%}
+      {%- for row in __update_after if row | length == 3 and row[1] != '-' -%}
+      {%- set _ = after.update({row[0] ~ ' ' ~ row[1]: row[2] | int}) -%}
+      {%- endfor -%}
+      {%- set lost = [] -%}
+      {%- for row in __update_before if row | length == 3 and row[1] != '-' -%}
+      {%- set table = row[0] ~ ' ' ~ row[1] -%}
+      {%- if table not in after -%}
+      {%- set _ = lost.append(table ~ ' ' ~ row[2] ~ ' -> missing') -%}
+      {%- elif after[table] < row[2] | int -%}
+      {%- set _ = lost.append(table ~ ' ' ~ row[2] ~ ' -> ' ~ after[table]) -%}
+      {%- endif -%}
+      {%- endfor -%}
+      {{- lost | join(', ') -}}

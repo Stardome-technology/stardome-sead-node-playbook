@@ -1,0 +1,15 @@
+---
+# Where the role reads the stack's files, and which Compose files it compares.
+__update_raw_base: https://raw.githubusercontent.com/Stardome-technology/stardome-sead
+__update_compose_files:
+  - compose.yaml
+  - compose.production.yaml
+
+# The stack's backup script and the file it reads the image user from, which
+# it expects beside it.
+__update_backup_files:
+  - backup_databases.sh
+  - image-user.env
+
+# The only Compose project whose volumes the backup script reads.
+__update_project: stardome-sead
