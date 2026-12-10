@@ -1,0 +1,14 @@
+---
+# Checks that the update across the cutover left no org key in the key
+# directory, as step 4 of the cutover order in the stack's README asks. Reads
+# verify_update_keys.
+- name: Record the org keys check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_check: >-
+      No org_signing_key.hex or org_public_key.hex is left in
+      {{ verify_update_key_dir }} after the update across the cutover
+    verify_ok: >-
+      {{ verify_update_keys | length == 5
+        and not verify_update_keys['org_signing_key.hex']
+        and not verify_update_keys['org_public_key.hex'] }}

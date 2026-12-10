@@ -1,0 +1,10 @@
+---
+# Deletes the org's key files that the pinned ref's compose.yaml doesn't
+# read, as step 4 of the token-key cutover order in the stack's README asks
+# once every service is healthy at the new ref. Takes
+# __update_org_keys_unread, the files' names.
+- name: Delete the org's key files the pinned ref doesn't read
+  ansible.builtin.file:
+    path: "{{ install_key_dir }}/{{ item }}"
+    state: absent
+  loop: "{{ __update_org_keys_unread }}"

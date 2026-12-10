@@ -1,0 +1,20 @@
+---
+# Checks that an update between two refs from before the token-key cutover,
+# both of whose compose.yaml read the org's keys, leaves both org key files
+# in the key directory. It is the control of the update_cutover scenario's
+# check that an update across the cutover deletes them.
+- name: Read the org's key files
+  ansible.builtin.stat:
+    path: "{{ verify_update_dir }}/keys/{{ item }}"
+  register: verify_update_org_keys
+  loop: [org_signing_key.hex, org_public_key.hex]
+
+- name: Record the org keys check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_check: >-
+      org_signing_key.hex and org_public_key.hex stay in the key directory
+      after an update between two refs from before the token-key cutover
+    verify_ok: >-
+      {{ verify_update_org_keys.results | map(attribute='stat.exists')
+        | list == [true, true] }}

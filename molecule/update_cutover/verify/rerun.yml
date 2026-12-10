@@ -1,0 +1,33 @@
+---
+# The left-over rerun check's positive control: once the org's key files are
+# gone, as an operator deletes them by hand after checking the stack, a rerun
+# finishes. Runs after the left-over rerun check. A dynamic include passes
+# neither ignore_errors nor register to the role's tasks, so rescue catches a
+# failure and keeps its message.
+- name: Delete the left-over org key files
+  ansible.builtin.file:
+    path: "{{ verify_update_key_dir }}/{{ item }}"
+    state: absent
+  loop: [org_signing_key.hex, org_public_key.hex]
+
+- name: Rerun the role
+  block:
+    - name: Rerun the role with no org key file left
+      ansible.builtin.include_role:
+        name: update
+
+    - name: Keep that the role didn't fail
+      ansible.builtin.set_fact:
+        verify_update_rerun_msg: ""
+  rescue:
+    - name: Keep the failure's message
+      ansible.builtin.set_fact:
+        verify_update_rerun_msg: >-
+          {{ ansible_failed_result.msg | default('failed with no message') }}
+
+- name: Record the rerun check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_check: >-
+      A rerun with no org key file left over finishes without failing
+    verify_ok: "{{ verify_update_rerun_msg == '' }}"

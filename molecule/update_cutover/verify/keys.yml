@@ -1,0 +1,19 @@
+---
+# Reads which of edge-service's key files the key directory holds, into
+# verify_update_keys, a dict from each file's name to whether it exists.
+- name: Read edge-service's key files
+  ansible.builtin.stat:
+    path: "{{ verify_update_key_dir }}/{{ item }}"
+  register: verify_update_keys_read
+  loop:
+    - edge_signing_key.hex
+    - token_signing_key.hex
+    - token_public_key.hex
+    - org_signing_key.hex
+    - org_public_key.hex
+
+- name: Keep which key files exist
+  ansible.builtin.set_fact:
+    verify_update_keys: >-
+      {{ dict(verify_update_keys_read.results | map(attribute='item')
+        | zip(verify_update_keys_read.results | map(attribute='stat.exists'))) }}

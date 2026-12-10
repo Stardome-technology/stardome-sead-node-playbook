@@ -48,11 +48,62 @@
   register: __update_installed
   loop: "{{ __update_compose_files }}"
 
+# compose.yaml's top-level secrets name the key files edge-service reads at
+# the pinned ref. From stardome-sead's token-key cutover on, it reads neither
+# of the org's, and the update deletes them once the stack runs at that ref.
+- name: Keep the org's key files the pinned ref doesn't read
+  ansible.builtin.set_fact:
+    __update_org_keys_unread: >-
+      {{ __update_org_key_files | dict2items
+        | rejectattr('key', 'in', __update_secrets)
+        | map(attribute='value') | list }}
+    __update_at_ref: >-
+      {{ __update_pinned.results | map(attribute='content') | list
+        == __update_installed.results | map(attribute='content')
+          | map('b64decode') | list }}
+  vars:
+    __update_secrets: >-
+      {{ (__update_pinned.results | selectattr('item', 'equalto', 'compose.yaml')
+        | map(attribute='content') | first | from_yaml).secrets
+        | default({}) | list }}
+
+# An update that stopped after it installed the pinned ref's Compose files and
+# before it deleted the org's key files leaves those files on a node whose
+# Compose files are the pinned ref's. The Compose files alone don't show that
+# the stack came up at the pinned ref or that no table lost rows, so a rerun
+# refuses rather than deletes them.
+- name: Read whether the org's key files are left over
+  ansible.builtin.stat:
+    path: "{{ install_key_dir }}/{{ item }}"
+    get_checksum: false
+  register: __update_org_keys_found
+  loop: "{{ __update_org_keys_unread }}"
+  when: __update_at_ref
+
+- name: Refuse a node at the pinned ref that still holds the org's key files
+  ansible.builtin.assert:
+    that: __update_org_keys_left | length == 0
+    fail_msg: >-
+      {{ __update_org_keys_left | join(' and ') }} are left in
+      {{ install_key_dir }} from before the token-key cutover, though the
+      stack's Compose files are already those at stardome-sead
+      {{ __update_ref }}, so an earlier update or install didn't finish, and
+      the stack may still run the commit before it. Set
+      install_token_signing_key and install_token_public_key, run the
+      stardome.sead_node.install playbook, compare each table's rows with
+      row-counts-before in the newest backup under {{ update_backup_dir }},
+      then delete the files by hand. Nothing was changed.
+    quiet: true
+  vars:
+    __update_org_keys_left: >-
+      {{ __update_org_keys_found.results | default([])
+        | selectattr('stat.exists', 'defined') | selectattr('stat.exists')
+        | map(attribute='item') | list }}
+  when: __update_at_ref
+
 - name: Stop when the installed Compose files are the pinned ref's
   ansible.builtin.meta: end_role
-  when: >-
-    __update_pinned.results | map(attribute='content') | list
-    == __update_installed.results | map(attribute='content') | map('b64decode') | list
+  when: __update_at_ref
 
 # The backup records the commit the node ran from .sead-ref, and a backup
 # without it can't be rolled back to. It comes after the stop above, so a node
@@ -224,3 +275,9 @@
       {%- endif -%}
       {%- endfor -%}
       {{- lost | join(', ') -}}
+
+# Step 4 of the token-key cutover order in the stack's README: once every
+# service is healthy at the new ref, which the install role waits for, and no
+# table lost rows, the node holds no org key.
+- name: Delete the org's key files the pinned ref doesn't read
+  ansible.builtin.include_tasks: org_keys.yml

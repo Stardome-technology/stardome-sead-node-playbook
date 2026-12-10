@@ -1,0 +1,14 @@
+---
+# The org keys check's positive control: the same directory, read the same
+# way, holds the key files the inventory's ref asks for. Reads
+# verify_update_keys.
+- name: Record the token keys check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_check: >-
+      {{ verify_update_key_dir }} holds edge_signing_key.hex,
+      token_signing_key.hex and token_public_key.hex after the update
+    verify_ok: >-
+      {{ verify_update_keys['edge_signing_key.hex'] | default(false)
+        and verify_update_keys['token_signing_key.hex'] | default(false)
+        and verify_update_keys['token_public_key.hex'] | default(false) }}
