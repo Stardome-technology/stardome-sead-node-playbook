@@ -1,0 +1,8 @@
+---
+# Updates the SEAD stack on the hosts it runs on to the stardome-sead commit
+# the inventory pins in install_sead_ref, with a backup first.
+- name: Update the SEAD stack
+  hosts: all
+  become: true
+  roles:
+    - role: stardome.sead_node.update

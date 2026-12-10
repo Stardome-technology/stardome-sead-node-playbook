@@ -1,0 +1,74 @@
+---
+# Checks that the role, on a node with no .sead-ref, as one installed before
+# the install role wrote it, fails naming the file, and changes nothing: no
+# new backup, and the stack's Compose files stay as they were, with an update
+# pending. A backup without the commit the node ran can't be rolled back to.
+# The converge's run, with .sead-ref in place, is its positive control. The
+# check puts .sead-ref back afterwards. A dynamic include passes neither
+# ignore_errors nor register to the role's tasks, so rescue catches the
+# failure and keeps its message.
+- name: Make an update pending
+  ansible.builtin.include_tasks: pending.yml
+
+- name: Read the stack's .sead-ref
+  ansible.builtin.slurp:
+    path: "{{ verify_update_dir }}/.sead-ref"
+  register: verify_update_ref_kept
+  failed_when: false
+
+- name: Delete the stack's .sead-ref
+  ansible.builtin.file:
+    path: "{{ verify_update_dir }}/.sead-ref"
+    state: absent
+
+- name: List the backups before the run
+  ansible.builtin.include_tasks: backups.yml
+
+- name: Keep the backups before the run
+  ansible.builtin.set_fact:
+    verify_update_no_ref_backups: "{{ verify_update_backups }}"
+
+- name: Run the role with no .sead-ref
+  block:
+    - name: Run the role
+      ansible.builtin.include_role:
+        name: update
+
+    - name: Keep that the role didn't fail
+      ansible.builtin.set_fact:
+        verify_update_no_ref_msg: ""
+  rescue:
+    - name: Keep the failure's message
+      ansible.builtin.set_fact:
+        verify_update_no_ref_msg: >-
+          {{ ansible_failed_result.msg | default('failed with no message') }}
+
+- name: List the backups after the run
+  ansible.builtin.include_tasks: backups.yml
+
+- name: Read the stack's compose.production.yaml after the run
+  ansible.builtin.slurp:
+    path: "{{ verify_update_dir }}/compose.production.yaml"
+  register: verify_update_no_ref_file
+  failed_when: false
+
+- name: Put the stack's .sead-ref back
+  ansible.builtin.copy:
+    content: "{{ verify_update_ref_kept.content | default('') | b64decode }}"
+    dest: "{{ verify_update_dir }}/.sead-ref"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Record the missing ref file check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_check: >-
+      With no .sead-ref in the stack's directory, the role fails naming
+      {{ verify_update_dir }}/.sead-ref, takes no backup and leaves the
+      Compose files as they were
+    verify_ok: >-
+      {{ verify_update_dir ~ '/.sead-ref' in verify_update_no_ref_msg
+        and verify_update_backups == verify_update_no_ref_backups
+        and (verify_update_no_ref_file.content | default('') | b64decode)
+          == verify_update_old['compose.production.yaml'] }}

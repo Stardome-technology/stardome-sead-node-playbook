@@ -8,6 +8,16 @@
   loop_control:
     loop_var: __install_compose_file
 
+# The update role copies it into its backup as the commit the node ran before
+# the update, which a rollback returns to.
+- name: Record the ref whose Compose files the stack runs
+  ansible.builtin.copy:
+    content: "{{ install_sead_ref }}\n"
+    dest: "{{ install_stack_dir }}/.sead-ref"
+    owner: root
+    group: root
+    mode: "0644"
+
 - name: Write the stack's .env
   ansible.builtin.template:
     src: env.j2

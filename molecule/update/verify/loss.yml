@@ -1,0 +1,84 @@
+---
+# Checks that the role fails, naming the table, when a table loses rows
+# during the update. A watcher on the instance waits for the run's
+# row-counts-before, then deletes one of the rows the converge added to
+# sourcedata.db's disclosure_audit, while the run moves the stack to the new
+# ref. The converge's run, which keeps every row, is its positive control. A
+# dynamic include passes neither ignore_errors nor register to the role's
+# tasks, so rescue catches the failure and keeps its message.
+- name: Make an update pending
+  ansible.builtin.include_tasks: pending.yml
+
+- name: List the backups before the run
+  ansible.builtin.include_tasks: backups.yml
+
+# The watcher needs a loop and a test that only a shell has, and no module of
+# ansible-core writes to an SQLite database, so Python deletes the row. It
+# gives up after 5 minutes.
+- name: Start a watcher that deletes a row once the run has counted the rows
+  ansible.builtin.shell:
+    cmd: |
+      set -eu
+      for i in $(seq 1500); do
+        for dir in "$BACKUPS"/*/; do
+          case " $KNOWN " in *" ${dir%/} "*) continue ;; esac
+          if [ -s "${dir}row-counts-before" ]; then
+            python3 -c '
+      import sqlite3, sys
+      db = sqlite3.connect(sys.argv[1])
+      t = "disclosure_audit"
+      db.execute(f"DELETE FROM {t} WHERE rowid = (SELECT max(rowid) FROM {t})")
+      db.commit()
+      print(db.total_changes)
+      ' "$DB"
+            exit 0
+          fi
+        done
+        sleep 0.2
+      done
+      exit 1
+    executable: /bin/bash
+  environment:
+    BACKUPS: "{{ verify_update_backup_root }}"
+    KNOWN: "{{ verify_update_backups | join(' ') }}"
+    DB: /var/lib/docker/volumes/stardome-sead_sourcedata_data/_data/sourcedata.db
+  async: 330
+  poll: 0
+  changed_when: true
+  register: verify_update_watcher
+
+- name: Run the role while the watcher deletes a row
+  block:
+    - name: Run the role
+      ansible.builtin.include_role:
+        name: update
+
+    - name: Keep that the role didn't fail
+      ansible.builtin.set_fact:
+        verify_update_loss_msg: ""
+  rescue:
+    - name: Keep the failure's message
+      ansible.builtin.set_fact:
+        verify_update_loss_msg: >-
+          {{ ansible_failed_result.msg | default('failed with no message') }}
+
+- name: Wait for the watcher
+  ansible.builtin.async_status:
+    jid: "{{ verify_update_watcher.ansible_job_id }}"
+  register: verify_update_watched
+  until: verify_update_watched.finished
+  retries: 70
+  delay: 5
+  failed_when: false
+
+- name: Record the lost row check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_check: >-
+      When a row of sourcedata.db's disclosure_audit is deleted during the
+      update, the role fails naming that table
+    verify_ok: >-
+      {{ verify_update_watched.rc | default(1) == 0
+        and verify_update_watched.stdout | default('') | trim == '1'
+        and verify_update_loss_msg is search('sourcedata.db')
+        and verify_update_loss_msg is search('disclosure_audit') }}

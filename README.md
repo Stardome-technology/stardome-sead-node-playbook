@@ -427,6 +427,9 @@ The secret and key files belong to `10001`, the user that the stack's images
 run as, and have mode `0400`. Root owns the Compose files and `.env`, with mode
 `0644`.
 
+The role writes the commit it installed to `.sead-ref` in the stack's
+directory, which the `update` role records before it updates.
+
 `install_compose_project_name` names only the stack's project. The volume
 `stardome-sead_edge_data` and the network `sead-network` keep their fixed
 names whatever it is, so any other SEAD stack on the host shares them. See
@@ -474,6 +477,50 @@ You must set the following variables:
 If you set `directories_gossip_identity_dir`, set `install_gossip_identity_dir`
 to the same path. For the other variables, such as the gossip peers, see
 [`roles/install/meta/argument_specs.yml`](roles/install/meta/argument_specs.yml).
+
+### `update`
+
+Updates the SEAD stack on a host that the `install` role set up, as SEAD's
+[Update to new image digests](https://github.com/Stardome-technology/stardome-sead/blob/main/docs/update-runbook.md#update-to-new-image-digests)
+procedure does, to the commit that `install_sead_ref` pins. Move
+`install_sead_ref` in your inventory, then run the `update` playbook:
+
+```sh
+ansible-playbook -i inventory.yml stardome.sead_node.update
+```
+
+The role takes the `install` role's variables, and runs that role to install
+the new files and start the stack. When the stack's Compose files are already
+those at `install_sead_ref`, it does nothing. Otherwise it:
+
+1. installs `sqlite3` from Ubuntu's archive;
+2. backs up `sead.db`, `sourcedata.db`, and `pin-service.db` with the stack's
+  own `scripts/backup_databases.sh`, at `install_sead_ref`, into a new
+  directory under `update_backup_dir`, `/var/backups/sead` by default. It
+  never copies `edge.db`;
+3. records in that directory the commit, the images, and the Compose files the
+  node ran before, as `pre-update-commit`, `pre-update-images`,
+  `pre-update-compose.yaml`, and `pre-update-compose.production.yaml`, and
+  each table's row count, as `row-counts-before`;
+4. pulls the new images while the stack still runs;
+5. runs the `install` role, which starts the stack and waits for each service
+  to be healthy;
+6. counts the rows again, as `row-counts-after`, and fails, naming each table
+  with its counts, when a table has fewer rows than before or is gone.
+
+The role fails, and changes nothing, when `install_compose_project_name`
+isn't `stardome-sead`, since the backup script reads only that project's
+volumes. It also fails, and changes nothing, when the stack's directory holds
+no `.sead-ref`, as on a node installed before the `install` role wrote it,
+since a backup without the commit the node ran can't be rolled back to. Run
+the `install` playbook at the commit the node runs, then update. If the
+update fails, roll back from the backup directory as SEAD's
+[rollback runbook](https://github.com/Stardome-technology/stardome-sead/blob/main/docs/rollback-runbook.md)
+describes.
+
+The role reads no variable you must set beyond the `install` role's. For its
+own, see
+[`roles/update/meta/argument_specs.yml`](roles/update/meta/argument_specs.yml).
 
 ### `remove`
 

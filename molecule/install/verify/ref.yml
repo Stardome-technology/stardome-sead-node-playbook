@@ -1,0 +1,19 @@
+---
+# Checks that the stack's directory holds .sead-ref with the ref whose Compose
+# files the role installed, the full SHA on one line, so a later update can
+# record the commit the node ran before it.
+- name: Read the stack's .sead-ref
+  ansible.builtin.slurp:
+    path: "{{ verify_install_dir }}/.sead-ref"
+  register: verify_install_ref_read
+  failed_when: false
+
+- name: Record the ref file check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_check: >-
+      {{ verify_install_dir }}/.sead-ref holds stardome-sead
+      {{ verify_install_ref }}
+    verify_ok: >-
+      {{ (verify_install_ref_read.content | default('') | b64decode)
+        .splitlines() == [verify_install_ref] }}

@@ -30,6 +30,9 @@
       vars:
         verify_install_file: compose.production.yaml
 
+    - name: The stack's .sead-ref records the pinned ref, for a later update
+      ansible.builtin.include_tasks: verify/ref.yml
+
     - name: Compose resolves the stack with the project name, key files and gateway secrets
       ansible.builtin.include_tasks: verify/compose.yml
 

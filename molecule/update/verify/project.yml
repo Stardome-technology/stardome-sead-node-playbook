@@ -1,0 +1,59 @@
+---
+# Checks that the role, with a Compose project name other than stardome-sead,
+# fails naming the reason, and changes nothing: no new backup, and the stack's
+# Compose files stay as they were, with an update pending. The stack's backup
+# script reads only the stardome-sead project's volumes. The converge's run,
+# with the default name, is its positive control. A dynamic include passes
+# neither ignore_errors nor register to the role's tasks, so rescue catches the
+# failure and keeps its message.
+- name: Make an update pending
+  ansible.builtin.include_tasks: pending.yml
+
+- name: List the backups before the run
+  ansible.builtin.include_tasks: backups.yml
+
+- name: Keep the backups before the run
+  ansible.builtin.set_fact:
+    verify_update_project_backups: "{{ verify_update_backups }}"
+
+- name: Run the role with another project name
+  block:
+    - name: Run the role with install_compose_project_name sead-other
+      ansible.builtin.include_role:
+        name: update
+      # The update role runs the install role with the inventory's inputs, so a
+      # check that changes one names the install role's variable. Goes once the
+      # update role takes an input of its own for it.
+      vars:
+        install_compose_project_name: sead-other  # noqa: var-naming[no-role-prefix]
+
+    - name: Keep that the role didn't fail
+      ansible.builtin.set_fact:
+        verify_update_project_msg: ""
+  rescue:
+    - name: Keep the failure's message
+      ansible.builtin.set_fact:
+        verify_update_project_msg: >-
+          {{ ansible_failed_result.msg | default('failed with no message') }}
+
+- name: List the backups after the run
+  ansible.builtin.include_tasks: backups.yml
+
+- name: Read the stack's compose.production.yaml after the run
+  ansible.builtin.slurp:
+    path: "{{ verify_update_dir }}/compose.production.yaml"
+  register: verify_update_project_file
+  failed_when: false
+
+- name: Record the project name check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_check: >-
+      With install_compose_project_name sead-other, the role fails naming
+      stardome-sead, takes no backup and leaves the Compose files as they were
+    verify_ok: >-
+      {{ verify_update_project_msg is search('install_compose_project_name')
+        and verify_update_project_msg is search('stardome-sead')
+        and verify_update_backups == verify_update_project_backups
+        and (verify_update_project_file.content | default('') | b64decode)
+          == verify_update_old['compose.production.yaml'] }}

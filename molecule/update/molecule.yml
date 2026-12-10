@@ -1,0 +1,43 @@
+---
+# The update role's scenario. Every other setting comes from
+# .config/molecule/config.yml. The inventory sets what the docker,
+# directories, gateway_tls and install roles require, as an integrator's
+# inventory would, with install_sead_ref at the ref the update moves to; the
+# converge installs the ref it moves from itself. Both refs come before
+# stardome-sead's token-key cutover, so the inventory sets the org's keys and
+# no token key. The org's and the edge's IDs and keys come from ci_sead_keys,
+# the throwaway org that the SEAD_CI_KEYS secret holds, so naming ci_sead_keys
+# here tells make test and CI that the scenario needs that secret. The project
+# keeps its default name, stardome-sead, since the stack's backup script reads
+# only that project's volumes. The gateway's secrets are fixed fakes, its TLS
+# pair is the gateway_tls scenario's first test pair, and pin-service gets an
+# IPFS endpoint that resolves nowhere, as in the install scenario.
+scenario:
+  name: update
+
+provisioner:
+  inventory:
+    group_vars:
+      all:
+        directories_key_dir: /opt/stardome-sead/keys
+        gateway_tls_stack_dir: /opt/stardome-sead
+        gateway_tls_cert: >-
+          {{ lookup('ansible.builtin.file',
+            lookup('ansible.builtin.env', 'MOLECULE_SCENARIO_DIRECTORY')
+            ~ '/../gateway_tls/files/first.crt') }}
+        gateway_tls_key: >-
+          {{ lookup('ansible.builtin.file',
+            lookup('ansible.builtin.env', 'MOLECULE_SCENARIO_DIRECTORY')
+            ~ '/../gateway_tls/files/first.key') }}
+        install_sead_ref: 506dbfadf20d4b06a81843d9e2d22dd1ce8bfa4d
+        install_stack_dir: /opt/stardome-sead
+        install_key_dir: /opt/stardome-sead/keys
+        install_ipfs_api_base_url: https://ipfs.invalid
+        install_org_id: "{{ ci_sead_keys.org_id }}"
+        install_edge_id: "{{ ci_sead_keys.edge_id }}"
+        install_gossip_advertise: /ip4/192.0.2.10/tcp/31002
+        install_edge_signing_key: "{{ ci_sead_keys.edge_secret_key }}"
+        install_org_signing_key: "{{ ci_sead_keys.org_secret_key }}"
+        install_org_public_key: "{{ ci_sead_keys.org_public_key }}"
+        install_sead_auth_secret: "{{ '5ead0a17' * 8 }}"
+        install_gateway_metrics_token: "{{ '3e7c5701' * 8 }}"
