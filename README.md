@@ -572,19 +572,23 @@ ansible-playbook -i inventory.yml stardome.sead_node.rollback
 
 The role takes the `install` role's variables, and runs that role to install
 the previous files and start the stack. When the stack's Compose files are
-already those at `install_sead_ref`, it does nothing. Otherwise it:
+already those at `install_sead_ref` and every service runs healthy, it does
+nothing. Otherwise it:
 
 1. picks the newest backup under `rollback_backup_dir`, `/var/backups/sead` by
   default, whose `pre-update-commit` is `install_sead_ref`;
-2. installs `sqlite3` from Ubuntu's archive;
-3. pulls the previous images while the stack still runs;
-4. stops the stack;
-5. restores `sead.db` and `sourcedata.db` from that backup, and
+2. checks, as the runbook's `diff` does, that the Compose files at
+  `install_sead_ref` are those the backup recorded, and that they resolve,
+  with the stack's `.env`, to the images in its `pre-update-images`;
+3. installs `sqlite3` from Ubuntu's archive;
+4. pulls the previous images while the stack still runs;
+5. stops the stack;
+6. restores `sead.db` and `sourcedata.db` from that backup, and
   `pin-service.db` when the backup holds it, then checks each with SQLite's
   `integrity_check`. It never touches `edge.db`;
-6. runs the `install` role, which starts the stack and waits for each service
+7. runs the `install` role, which starts the stack and waits for each service
   to be healthy;
-7. counts the rows, as `row-counts-rollback` in the backup's directory, and
+8. counts the rows, as `row-counts-rollback` in the backup's directory, and
   fails, naming each table with its counts, when a table has fewer rows than
   in `row-counts-before` or is gone.
 
@@ -592,16 +596,28 @@ The role always restores the databases, while the runbook restores them only
 when needed. **The restore drops every row written since the update's
 backup.**
 
+When the stack's Compose files are already those at `install_sead_ref` but a
+service isn't running or isn't healthy, as after a rollback whose start
+failed, a rerun starts the stack and counts the rows, and doesn't restore the
+databases again.
+
 The role fails, and changes nothing, when:
 
 - `install_compose_project_name` isn't `stardome-sead`, since the backup holds
   only that project's volumes;
 - no backup in `rollback_backup_dir` records `install_sead_ref` as the commit
   the node ran before an update. Set `install_sead_ref` to that commit;
+- that backup lacks `pre-update-images`, either Compose file it recorded,
+  `row-counts-before`, `sead.db` or `sourcedata.db`, or holds one empty;
+- the Compose files at `install_sead_ref` differ from those the backup
+  recorded, or resolve to other images than its `pre-update-images`;
 - the node runs edge-service `1.4.0` or later and `install_sead_ref` pins an
   edge-service before `1.4.0`, since a rollback never crosses SEAD's
   [token-key cutover](https://github.com/Stardome-technology/stardome-sead/blob/ee0284e/README.md#token-key-cutover-sead_v140).
-  An image with no version tag counts as before `1.4.0`.
+  An edge-service image at `install_sead_ref` with no version tag counts as
+  before `1.4.0`;
+- the node's own edge-service image has no version tag, since the role can't
+  then tell whether the rollback crosses the cutover.
 
 In check mode, the role reports the pending rollback and stops before the
 pull.

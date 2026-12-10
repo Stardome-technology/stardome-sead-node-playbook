@@ -8,6 +8,16 @@ __rollback_compose_files:
 # The only Compose project whose volumes the update's backup reads.
 __rollback_project: stardome-sead
 
+# The files of the update's backup the rollback reads. pin-service.db isn't
+# among them: a backup taken before pin-service created it lacks it.
+__rollback_backup_required:
+  - pre-update-images
+  - pre-update-compose.yaml
+  - pre-update-compose.production.yaml
+  - row-counts-before
+  - sead.db
+  - sourcedata.db
+
 # The databases the update's backup holds, each with the volume it lives in.
 # edge.db is never among them.
 __rollback_databases:
