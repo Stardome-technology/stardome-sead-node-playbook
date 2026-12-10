@@ -1,0 +1,54 @@
+---
+# Checks that the role, run in check mode with a rollback pending, as an
+# operator runs --check before a rollback, finishes without failing and
+# changes nothing: the Compose files, the containers and the rows stay as they
+# were. Molecule's own check step runs when nothing is pending, so it never
+# reaches the rollback's tasks. apply passes check mode to the role's tasks,
+# since a dynamic include's own keywords reach only the include. A dynamic
+# include passes neither ignore_errors nor register to the role's tasks, so
+# rescue catches a failure and keeps its message.
+- name: Make a rollback pending
+  ansible.builtin.include_tasks: pending.yml
+  vars:
+    verify_rollback_pending: "{{ verify_rollback_new }}"
+
+- name: Read the state before the run
+  ansible.builtin.include_tasks: state.yml
+
+- name: Keep the state before the run
+  ansible.builtin.set_fact:
+    verify_rollback_check_before: "{{ verify_rollback_state }}"
+
+- name: Run the role in check mode
+  block:
+    - name: Run the role in check mode with a rollback pending
+      ansible.builtin.include_role:
+        name: rollback
+        apply:
+          check_mode: true
+
+    - name: Keep that the role didn't fail
+      ansible.builtin.set_fact:
+        verify_rollback_check_msg: ""
+  rescue:
+    - name: Keep the failure's message
+      ansible.builtin.set_fact:
+        verify_rollback_check_msg: >-
+          {{ ansible_failed_result.msg | default('failed with no message') }}
+
+- name: Read the state after the run
+  ansible.builtin.include_tasks: state.yml
+
+- name: Record the check mode check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_check: >-
+      In check mode with a rollback pending, the role finishes without
+      failing and leaves the Compose files, the containers and the rows as
+      they were
+    verify_ok: >-
+      {{ verify_rollback_check_msg == ''
+        and verify_rollback_state == verify_rollback_check_before
+        and verify_rollback_state.files
+          == [verify_rollback_new['compose.yaml'],
+            verify_rollback_new['compose.production.yaml']] }}

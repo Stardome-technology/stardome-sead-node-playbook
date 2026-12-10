@@ -6,7 +6,8 @@
 # run the role again with a rollback pending, which each sets up by putting
 # another ref's Compose files in the stack's directory: with another project
 # name, which it refuses, then toward a ref no backup starts from, which it
-# refuses too, then from a ref after the token-key cutover, which it refuses.
+# refuses too, then in check mode, which changes nothing, then from a ref
+# after the token-key cutover, which it refuses.
 # Verify loads no role, so it reads no role default: the refs and paths are
 # literals here. It runs as root, since only root can read the volumes and the
 # backup.
@@ -79,6 +80,9 @@
 
     - name: A ref no backup starts from fails the role, naming it, before it changes anything
       ansible.builtin.include_tasks: verify/no_backup.yml
+
+    - name: Check mode with a rollback pending finishes and changes nothing
+      ansible.builtin.include_tasks: verify/check.yml
 
     - name: A rollback across the token-key cutover fails, naming it, before it changes anything
       ansible.builtin.include_tasks: verify/cutover.yml
