@@ -1,0 +1,28 @@
+---
+# Reads what a rollback changes into verify_rollback_state: the stack's two
+# Compose files, the time each container started, and every table's rows in
+# sead.db and sourcedata.db. A refused run compares the state before and
+# after it.
+- name: Read the stack's Compose files
+  ansible.builtin.slurp:
+    path: "{{ verify_rollback_dir }}/{{ item }}"
+  register: verify_rollback_state_files
+  failed_when: false
+  loop: [compose.yaml, compose.production.yaml]
+
+- name: Read the stack's containers
+  ansible.builtin.include_tasks: containers.yml
+
+- name: Count the rows
+  ansible.builtin.include_tasks: live.yml
+
+- name: Keep the state
+  ansible.builtin.set_fact:
+    verify_rollback_state:
+      files: >-
+        {{ verify_rollback_state_files.results
+          | map(attribute='content', default='') | map('b64decode') | list }}
+      started: >-
+        {{ verify_rollback_containers | dict2items
+          | map(attribute='value.State.StartedAt') | sort }}
+      rows: "{{ verify_rollback_live }}"

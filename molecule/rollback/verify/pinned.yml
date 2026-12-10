@@ -1,0 +1,35 @@
+---
+# Reads the stack's two Compose files at a stardome-sead ref from GitHub, on
+# the controller, into verify_rollback_pinned, a dict from each file's name to
+# its content, and verify_rollback_pinned_images, a dict from each service's
+# name to the image the two files pin for it. Takes verify_rollback_at, the ref.
+#
+# A module, not the url lookup: on macOS the lookup crashes in the forked
+# worker, while a module runs in a process of its own. The play's become is
+# for the instance, not the controller.
+- name: Read the Compose files from GitHub at {{ verify_rollback_at }}
+  ansible.builtin.uri:
+    url: >-
+      https://raw.githubusercontent.com/Stardome-technology/stardome-sead/{{
+      verify_rollback_at }}/{{ item }}
+    return_content: true
+  register: verify_rollback_github
+  delegate_to: localhost
+  become: false
+  loop: [compose.yaml, compose.production.yaml]
+
+- name: Keep the Compose files and the images they pin
+  ansible.builtin.set_fact:
+    verify_rollback_pinned: >-
+      {{ dict(verify_rollback_github.results | map(attribute='item')
+        | zip(verify_rollback_github.results | map(attribute='content'))) }}
+    verify_rollback_pinned_images: >-
+      {{ dict(verify_rollback_services | dict2items | selectattr('value.image', 'defined')
+        | map(attribute='key')
+        | zip(verify_rollback_services | dict2items | selectattr('value.image', 'defined')
+          | map(attribute='value.image'))) }}
+  vars:
+    verify_rollback_services: >-
+      {{ (verify_rollback_github.results[0].content | from_yaml).services
+        | combine((verify_rollback_github.results[1].content | from_yaml).services,
+          recursive=true) }}

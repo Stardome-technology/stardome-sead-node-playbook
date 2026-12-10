@@ -1,0 +1,14 @@
+---
+# Makes a rollback pending without moving the stack off its images: puts
+# another ref's two Compose files in the stack's directory, so the installed
+# Compose files differ from the ref the role rolls back to and it has
+# something to roll back. Takes verify_rollback_pending, a dict from each
+# file's name to its content.
+- name: Put the other ref's Compose files in the stack's directory
+  ansible.builtin.copy:
+    content: "{{ verify_rollback_pending[item] }}"
+    dest: "{{ verify_rollback_dir }}/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: [compose.yaml, compose.production.yaml]

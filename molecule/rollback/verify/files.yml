@@ -1,0 +1,21 @@
+---
+# Checks that the stack's two Compose files are the inventory's ref's, the
+# ref the rollback returns to. Reads verify_rollback_old.
+- name: Read the stack's Compose files
+  ansible.builtin.slurp:
+    path: "{{ verify_rollback_dir }}/{{ item }}"
+  register: verify_rollback_files_read
+  failed_when: false
+  loop: [compose.yaml, compose.production.yaml]
+
+- name: Record the Compose files check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_check: >-
+      The stack's compose.yaml and compose.production.yaml are the files at
+      stardome-sead {{ install_sead_ref }}
+    verify_ok: >-
+      {{ verify_rollback_files_read.results | map(attribute='content', default='')
+          | map('b64decode') | list
+        == [verify_rollback_old['compose.yaml'],
+          verify_rollback_old['compose.production.yaml']] }}

@@ -1,0 +1,17 @@
+---
+# Checks that each service runs the image, digest included, that the
+# inventory's ref pins for it, the image it ran before the update. Reads
+# verify_rollback_containers and verify_rollback_old_images.
+- name: Record the images check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_rollback_running: [sead-core, pin-service, source-data-service, gateway, gossip-node]
+    verify_check: >-
+      sead-core, pin-service, source-data-service, the gateway and gossip-node
+      each run the image that stardome-sead {{ install_sead_ref }} pins
+    verify_ok: >-
+      {{ verify_rollback_running
+          | select('in', verify_rollback_containers)
+          | map('extract', verify_rollback_containers)
+          | map(attribute='Config.Image') | list
+        == verify_rollback_running | map('extract', verify_rollback_old_images) | list }}

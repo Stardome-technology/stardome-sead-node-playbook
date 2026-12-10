@@ -1,0 +1,183 @@
+---
+# Prepares the host as the site playbook would, installs the stack at the
+# inventory's ref, adds rows, updates the node to a newer ref with the update
+# role, which takes the backup, adds more rows and a stand-in edge.db, then
+# rolls the node back to the inventory's ref.
+#
+# The rows added before the update are in the backup, and those added after
+# it aren't, so the checks can tell a restore from no restore. They go into a
+# table of sead.db and one of sourcedata.db that no service reads at startup.
+# A fresh node that isn't enrolled has no edge.db, so the converge writes a
+# stand-in into the edge_data volume, for the check that the rollback leaves
+# it untouched. Python's sqlite3 module writes them.
+#
+# Only the first converge installs, updates and adds them, behind a marker it
+# writes on the controller once they are in place, so the idempotence and
+# check runs see the rollback role alone, at a ref the node already runs. The
+# first converge also records, on the controller, the stand-in edge.db's
+# checksum before the rollback, and the instance's clock when the rollback
+# starts and ends, for verify's check that the stack came up within 5
+# minutes. Each file is written only when absent, so later runs keep the first
+# rollback's values. Molecule's destroy removes them with the rest of the
+# ephemeral directory.
+- name: Converge
+  hosts: all
+  gather_facts: false
+  become: true
+  vars:
+    converge_dir: >-
+      {{ lookup('ansible.builtin.env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}
+    converge_new_ref: 506dbfadf20d4b06a81843d9e2d22dd1ce8bfa4d
+    converge_volumes: /var/lib/docker/volumes
+  tasks:
+    - name: Read whether the first converge updated the node
+      ansible.builtin.stat:
+        path: "{{ converge_dir }}/rollback-updated"
+      register: converge_updated
+      delegate_to: localhost
+      become: false
+
+    - name: Prepare the host
+      ansible.builtin.include_role:
+        name: "{{ converge_role }}"
+      loop: [docker, directories, gateway_tls]
+      loop_control:
+        loop_var: converge_role
+      when: not converge_updated.stat.exists
+
+    # Docker's restart handler would otherwise run at the play's end and
+    # restart the rolled-back stack.
+    - name: Restart Docker before the stack starts, when the docker role asks
+      ansible.builtin.meta: flush_handlers
+
+    - name: Install, add rows, update and add more rows
+      when: not converge_updated.stat.exists
+      block:
+        - name: Install the stack at the inventory's ref
+          ansible.builtin.include_role:
+            name: install
+
+        # No module of ansible-core writes to an SQLite database, so Python
+        # does.
+        - name: Add rows before the update to a table of {{ item.db }}
+          ansible.builtin.command:
+            argv:
+              - python3
+              - -c
+              - |
+                import sqlite3, sys
+                db = sqlite3.connect(sys.argv[1])
+                db.executescript(sys.argv[2])
+                db.close()
+              - "{{ converge_volumes }}/stardome-sead_{{ item.volume }}/_data/{{ item.db }}"
+              - "{{ item.sql }}"
+          changed_when: true
+          loop:
+            - db: sead.db
+              volume: sead_core_data
+              sql: >-
+                INSERT INTO dag_edges VALUES (x'aa', x'bb'), (x'aa', x'cc');
+            - db: sourcedata.db
+              volume: sourcedata_data
+              sql: >-
+                INSERT INTO disclosure_audit
+                (payload_hash, requester, scope, outcome, timestamp) VALUES
+                (x'00', x'00', 'molecule', 'seed', 0),
+                (x'01', x'01', 'molecule', 'seed', 0),
+                (x'02', x'02', 'molecule', 'seed', 0);
+          loop_control:
+            label: "{{ item.db }}"
+
+        - name: Update the node to {{ converge_new_ref }}
+          ansible.builtin.include_role:
+            name: update
+          # The update role runs the install role with the inventory's
+          # inputs, so the ref it moves to is the install role's variable.
+          # Goes once the update role takes an input of its own for it.
+          vars:
+            install_sead_ref: "{{ converge_new_ref }}"  # noqa: var-naming[no-role-prefix]
+
+        - name: Add rows after the update to a table of {{ item.db }}
+          ansible.builtin.command:
+            argv:
+              - python3
+              - -c
+              - |
+                import sqlite3, sys
+                db = sqlite3.connect(sys.argv[1])
+                db.executescript(sys.argv[2])
+                db.close()
+              - "{{ converge_volumes }}/stardome-sead_{{ item.volume }}/_data/{{ item.db }}"
+              - "{{ item.sql }}"
+          changed_when: true
+          loop:
+            - db: sead.db
+              volume: sead_core_data
+              sql: >-
+                INSERT INTO dag_edges VALUES (x'aa', x'dd');
+            - db: sourcedata.db
+              volume: sourcedata_data
+              sql: >-
+                INSERT INTO disclosure_audit
+                (payload_hash, requester, scope, outcome, timestamp) VALUES
+                (x'03', x'03', 'molecule', 'after', 0);
+            - db: edge.db
+              volume: edge_data
+              sql: >-
+                CREATE TABLE molecule_stand_in (note TEXT);
+                INSERT INTO molecule_stand_in VALUES ('written after the update');
+          loop_control:
+            label: "{{ item.db }}"
+
+        - name: Read the stand-in edge.db's checksum before the rollback
+          ansible.builtin.stat:
+            path: "{{ converge_volumes }}/stardome-sead_edge_data/_data/edge.db"
+            checksum_algorithm: sha256
+          register: converge_edge_db
+
+        - name: Record the stand-in edge.db's checksum before the rollback
+          ansible.builtin.copy:
+            content: "{{ converge_edge_db.stat.checksum }}\n"
+            dest: "{{ converge_dir }}/rollback-edge-db"
+            force: false
+            mode: "0644"
+          delegate_to: localhost
+          become: false
+
+        - name: Record that the first converge updated the node
+          ansible.builtin.copy:
+            content: "updated\n"
+            dest: "{{ converge_dir }}/rollback-updated"
+            mode: "0644"
+          delegate_to: localhost
+          become: false
+
+    - name: Read the instance's clock at the rollback's start
+      ansible.builtin.setup:
+        gather_subset: [date_time]
+
+    - name: Record the rollback's start
+      ansible.builtin.copy:
+        content: "{{ ansible_facts.date_time.epoch }}\n"
+        dest: "{{ converge_dir }}/rollback-start"
+        force: false
+        mode: "0644"
+      delegate_to: localhost
+      become: false
+
+    - name: Roll the node back
+      ansible.builtin.include_role:
+        name: rollback
+
+    - name: Read the instance's clock at the rollback's end
+      ansible.builtin.setup:
+        gather_subset: [date_time]
+
+    - name: Record the rollback's end
+      ansible.builtin.copy:
+        content: "{{ ansible_facts.date_time.epoch }}\n"
+        dest: "{{ converge_dir }}/rollback-end"
+        force: false
+        mode: "0644"
+      delegate_to: localhost
+      become: false

@@ -1,0 +1,34 @@
+---
+# Checks that the rollback counted every table's rows after it, as the
+# rollback procedure's verify step does, into row-counts-rollback in the
+# update's backup, and that the counts show the restore: no table has fewer
+# rows than in row-counts-before, and the two tables the converge wrote to hold
+# their pre-update rows. Reads verify_rollback_backup and
+# verify_rollback_before.
+- name: Read the counts after the rollback
+  ansible.builtin.include_tasks: counts.yml
+  vars:
+    verify_rollback_counts_file: "{{ verify_rollback_backup }}/row-counts-rollback"
+
+- name: Start with no table short of its count before the update
+  ansible.builtin.set_fact:
+    verify_rollback_short: []
+
+- name: Keep each table row-counts-rollback counts fewer rows for than before the update
+  ansible.builtin.set_fact:
+    verify_rollback_short: "{{ verify_rollback_short + [item.key] }}"
+  loop: "{{ verify_rollback_before | dict2items }}"
+  when: >-
+    item.key not in verify_rollback_counts
+    or verify_rollback_counts[item.key] < item.value
+
+- name: Record the recorded counts check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_check: >-
+      The update's backup holds row-counts-rollback, with no table below its
+      row-counts-before count, dag_edges at 2 and disclosure_audit at 3
+    verify_ok: >-
+      {{ verify_rollback_counts['sead.db dag_edges'] | default(-1) == 2
+        and verify_rollback_counts['sourcedata.db disclosure_audit'] | default(-1) == 3
+        and verify_rollback_short | length == 0 }}

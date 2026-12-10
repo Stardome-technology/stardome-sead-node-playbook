@@ -1,0 +1,55 @@
+---
+# Checks that the role refuses a rollback across stardome-sead's token-key
+# cutover: with a ref after it installed, whose edge-service image is 1.4.0,
+# a rollback toward the inventory's ref, whose edge-service image is 0.1.0,
+# fails naming the cutover, and changes nothing: the Compose files, the
+# containers and the rows stay as they were. The stack keeps running its
+# images; only the Compose files say the node runs the newer ref, which is
+# what the role reads. The converge's run, between two refs before the
+# cutover, is its positive control. A dynamic include passes neither
+# ignore_errors nor register to the role's tasks, so rescue catches the
+# failure and keeps its message.
+- name: Make a rollback across the cutover pending
+  ansible.builtin.include_tasks: pending.yml
+  vars:
+    verify_rollback_pending: "{{ verify_rollback_cutover }}"
+
+- name: Read the state before the run
+  ansible.builtin.include_tasks: state.yml
+
+- name: Keep the state before the run
+  ansible.builtin.set_fact:
+    verify_rollback_cutover_before: "{{ verify_rollback_state }}"
+
+- name: Run the role across the cutover
+  block:
+    - name: Run the role from a ref after the cutover
+      ansible.builtin.include_role:
+        name: rollback
+
+    - name: Keep that the role didn't fail
+      ansible.builtin.set_fact:
+        verify_rollback_cutover_msg: ""
+  rescue:
+    - name: Keep the failure's message
+      ansible.builtin.set_fact:
+        verify_rollback_cutover_msg: >-
+          {{ ansible_failed_result.msg | default('failed with no message') }}
+
+- name: Read the state after the run
+  ansible.builtin.include_tasks: state.yml
+
+- name: Record the cutover check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_check: >-
+      From edge-service 1.4.0 toward edge-service 0.1.0, the role fails naming
+      the token-key cutover and leaves the Compose files, the containers and
+      the rows as they were
+    verify_ok: >-
+      {{ verify_rollback_cutover_msg is search('token-key cutover')
+        and verify_rollback_cutover_msg is search('1\.4\.0')
+        and verify_rollback_state == verify_rollback_cutover_before
+        and verify_rollback_state.files
+          == [verify_rollback_cutover['compose.yaml'],
+            verify_rollback_cutover['compose.production.yaml']] }}
