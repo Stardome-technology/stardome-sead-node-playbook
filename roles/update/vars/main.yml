@@ -13,3 +13,10 @@ __update_backup_files:
 
 # The only Compose project whose volumes the backup script reads.
 __update_project: stardome-sead
+
+# The org's key files, by the name of the Compose secret that mounts each.
+# edge-service reads them before stardome-sead's token-key cutover, and no
+# service reads them after it.
+__update_org_key_files:
+  org_signing_key: org_signing_key.hex
+  org_public_key: org_public_key.hex
