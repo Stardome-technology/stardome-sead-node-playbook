@@ -1,0 +1,8 @@
+---
+# Rolls the SEAD stack on the hosts it runs on back to the stardome-sead commit
+# the inventory pins in install_sead_ref, from the update's backup.
+- name: Roll back the SEAD stack
+  hosts: all
+  become: true
+  roles:
+    - role: stardome.sead_node.rollback

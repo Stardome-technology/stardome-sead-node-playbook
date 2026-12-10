@@ -1,0 +1,74 @@
+---
+# Restores __rollback_db, one database of __rollback_databases, from the
+# update's backup into its volume, as the backup runbook's restore does, when
+# the backup holds it: pin-service.db is missing from a backup taken before
+# pin-service created it. Runs with the stack stopped.
+- name: Read whether the backup holds {{ __rollback_db.file }}
+  ansible.builtin.stat:
+    path: "{{ __rollback_backup }}/{{ __rollback_db.file }}"
+  register: __rollback_snapshot
+
+- name: Restore {{ __rollback_db.file }}
+  when: __rollback_snapshot.stat.exists and __rollback_snapshot.stat.size > 0
+  block:
+    # No module of ansible-core reads a Docker volume, so docker runs.
+    - name: Read the volume of {{ __rollback_db.file }}
+      ansible.builtin.command:
+        argv:
+          - docker
+          - volume
+          - inspect
+          - "{{ __rollback_project }}_{{ __rollback_db.volume }}"
+      register: __rollback_volume
+      changed_when: false
+
+    - name: Keep the path in its volume of {{ __rollback_db.file }}
+      ansible.builtin.set_fact:
+        __rollback_db_path: >-
+          {{ (__rollback_volume.stdout | from_json | first).Mountpoint
+            ~ '/' ~ __rollback_db.file }}
+
+    # The restore keeps the mode the service gave its database, as the
+    # runbook's cp onto the live file does, or the snapshot's when the volume
+    # has none.
+    - name: Read the mode of the live {{ __rollback_db.file }}
+      ansible.builtin.stat:
+        path: "{{ __rollback_db_path }}"
+      register: __rollback_live
+
+    # SQLite would apply a stale -wal to the restored file, so the sidecars go
+    # before the copy.
+    - name: Delete the sidecars of {{ __rollback_db.file }}
+      ansible.builtin.file:
+        path: "{{ __rollback_db_path }}{{ item }}"
+        state: absent
+      loop: [-wal, -shm]
+
+    - name: Copy into its volume the snapshot of {{ __rollback_db.file }}
+      ansible.builtin.copy:
+        src: "{{ __rollback_snapshot.stat.path }}"
+        remote_src: true
+        dest: "{{ __rollback_db_path }}"
+        owner: "{{ __rollback_uid }}"
+        group: "{{ __rollback_gid }}"
+        mode: >-
+          {{ __rollback_live.stat.mode
+            if __rollback_live.stat.exists else __rollback_snapshot.stat.mode }}
+
+    # Checked in its volume, not in the backup: the snapshot is in WAL mode,
+    # so opening it leaves sidecars beside it. No module of ansible-core reads
+    # an SQLite database, so sqlite3 runs.
+    - name: Check the restored {{ __rollback_db.file }}
+      ansible.builtin.command:
+        argv: [sqlite3, "{{ __rollback_db_path }}", "PRAGMA integrity_check;"]
+      register: __rollback_integrity
+      changed_when: false
+      failed_when: __rollback_integrity.rc != 0 or __rollback_integrity.stdout != 'ok'
+
+    # The check ran as root, so a sidecar it left would be root's, which the
+    # service, running as the image user, couldn't open. It wrote nothing.
+    - name: Delete the sidecars the check left of {{ __rollback_db.file }}
+      ansible.builtin.file:
+        path: "{{ __rollback_db_path }}{{ item }}"
+        state: absent
+      loop: [-wal, -shm]

@@ -1,3 +1,216 @@
 ---
-# Empty until the role's tasks exist.
-[]
+# Rolls the stack back as SEAD's rollback procedure does: find the update's
+# backup, pull the previous images, restore the databases with the stack
+# stopped, start the previous ref, count rows. The checks that refuse come
+# before any change, and a node whose Compose files are already the pinned
+# ref's is left alone.
+
+# The inventory may leave an input of the install role unset, which then takes
+# that role's default. The rollback role reads them before it runs that role,
+# so it reads the same defaults.
+- name: Read the install role's defaults
+  ansible.builtin.set_fact:
+    __rollback_install_defaults: >-
+      {{ lookup('ansible.builtin.file', role_path ~ '/../install/defaults/main.yml')
+        | from_yaml }}
+
+- name: Keep the ref to roll back to and the Compose project's name
+  ansible.builtin.set_fact:
+    __rollback_ref: >-
+      {{ install_sead_ref
+        | default(__rollback_install_defaults.install_sead_ref) }}
+    __rollback_project_name: >-
+      {{ install_compose_project_name
+        | default(__rollback_install_defaults.install_compose_project_name) }}
+    __rollback_uid: >-
+      {{ install_container_uid
+        | default(__rollback_install_defaults.install_container_uid) }}
+    __rollback_gid: >-
+      {{ install_container_gid
+        | default(__rollback_install_defaults.install_container_gid) }}
+
+- name: Refuse a Compose project other than the one the backup holds
+  ansible.builtin.assert:
+    that: __rollback_project_name == __rollback_project
+    fail_msg: >-
+      Refusing to roll back: install_compose_project_name is
+      {{ __rollback_project_name }}, but the update's backup and the restore
+      read only the volumes of the Compose project {{ __rollback_project }}.
+      Nothing was changed.
+    quiet: true
+
+# uri reads the files even under --check, since it changes nothing.
+- name: Read the Compose files at the pinned ref
+  ansible.builtin.uri:
+    url: "{{ __rollback_raw_base }}/{{ __rollback_ref }}/{{ item }}"
+    return_content: true
+  register: __rollback_pinned
+  check_mode: false
+  changed_when: false
+  loop: "{{ __rollback_compose_files }}"
+
+- name: Read the installed Compose files
+  ansible.builtin.slurp:
+    path: "{{ install_stack_dir }}/{{ item }}"
+  register: __rollback_installed
+  loop: "{{ __rollback_compose_files }}"
+
+- name: Stop when the installed Compose files are the pinned ref's
+  ansible.builtin.meta: end_role
+  when: >-
+    __rollback_pinned.results | map(attribute='content') | list
+    == __rollback_installed.results | map(attribute='content') | map('b64decode') | list
+
+# The update role records the commit the node ran before it in each backup's
+# pre-update-commit, so the backup to restore is the newest whose
+# pre-update-commit is the pinned ref.
+- name: Find the backups that start from the pinned ref
+  ansible.builtin.find:
+    paths: "{{ rollback_backup_dir }}"
+    patterns: pre-update-commit
+    recurse: true
+    depth: 2
+    contains: "^{{ __rollback_ref }}$"
+  register: __rollback_found
+
+- name: Refuse a ref no backup starts from
+  ansible.builtin.assert:
+    that: __rollback_found.files | length > 0
+    fail_msg: >-
+      Refusing to roll back: no backup in {{ rollback_backup_dir }} records
+      stardome-sead {{ __rollback_ref }} as the commit the node ran before an
+      update. Set install_sead_ref to the commit the node ran before the
+      update you roll back. Nothing was changed.
+    quiet: true
+
+- name: Keep the newest backup that starts from the pinned ref
+  ansible.builtin.set_fact:
+    __rollback_backup: >-
+      {{ __rollback_found.files | map(attribute='path') | map('dirname')
+        | sort | last }}
+
+# A node at edge-service 1.4.0 or later holds no org key, so images from
+# before the cutover couldn't sign, and putting the org key back would reuse
+# org-key leaves. The tag before the digest gives each image's version; one
+# with no version counts as before the cutover.
+- name: Refuse a rollback across the token-key cutover
+  ansible.builtin.assert:
+    that: >-
+      __rollback_running is version(__rollback_cutover_version, '<')
+      or __rollback_previous is version(__rollback_cutover_version, '>=')
+    fail_msg: >-
+      Refusing to roll back across the token-key cutover: the node runs
+      edge-service {{ __rollback_running }}, and stardome-sead
+      {{ __rollback_ref }} pins edge-service {{ __rollback_previous }}, before
+      {{ __rollback_cutover_version }}. A node at
+      {{ __rollback_cutover_version }} or later rolls back only to a release
+      at or after it. Nothing was changed.
+    quiet: true
+  vars:
+    __rollback_pattern: ':(\d+\.\d+\.\d+)@'
+    __rollback_running: >-
+      {{ (__rollback_installed.results | map(attribute='content') | map('b64decode')
+        | map('from_yaml') | map(attribute='services') | combine(recursive=true))
+        ['edge-service'].image | default('')
+        | regex_search(__rollback_pattern, '\1') | default(['0'], true) | first }}
+    __rollback_previous: >-
+      {{ (__rollback_pinned.results | map(attribute='content')
+        | map('from_yaml') | map(attribute='services') | combine(recursive=true))
+        ['edge-service'].image | default('')
+        | regex_search(__rollback_pattern, '\1') | default(['0'], true) | first }}
+
+# Unpinned: Ubuntu's archive drops each superseded build of sqlite3 a few days
+# after its replacement, so an exact pin would stop installing.
+- name: Install sqlite3
+  ansible.builtin.apt:
+    name: sqlite3
+    state: present
+    update_cache: true
+    install_recommends: false
+
+# Pulled while the stack still runs, so a registry or network failure shows
+# before any service stops. No module of ansible-core pulls an image, so
+# docker runs.
+- name: Pull each image the pinned ref's compose.production.yaml pins
+  ansible.builtin.command:
+    argv: [docker, pull, "{{ item }}"]
+  register: __rollback_pull
+  changed_when: __rollback_pull.stdout is search('Downloaded newer image')
+  loop: >-
+    {{ (__rollback_pinned.results | selectattr('item', 'equalto', 'compose.production.yaml')
+      | map(attribute='content') | first | from_yaml).services
+      | dict2items | map(attribute='value.image', default='')
+      | select | unique | list }}
+
+# The databases are restored with every service stopped, so none writes to
+# them meanwhile or runs the newer images on the restored files. stop, never
+# down, keeps the containers and volumes. No module of ansible-core manages a
+# Compose project, so docker runs.
+- name: Stop the stack
+  ansible.builtin.command:
+    argv: [docker, compose, stop]
+    chdir: "{{ install_stack_dir }}"
+  changed_when: true
+
+- name: Restore each database the backup holds
+  ansible.builtin.include_tasks: restore.yml
+  loop: "{{ __rollback_databases }}"
+  loop_control:
+    loop_var: __rollback_db
+    label: "{{ __rollback_db.file }}"
+
+- name: Install the pinned ref's files and start the stack
+  ansible.builtin.include_role:
+    name: install
+
+- name: Count every table's rows after the rollback
+  ansible.builtin.script:
+    cmd: "{{ role_path }}/../update/files/row_counts.sh {{ __rollback_project | quote }}"
+  register: __rollback_counts
+  changed_when: false
+
+# script runs under a terminal, which ends each line with CRLF. The file is
+# written with LF, as the update's counts are, so a diff compares them line
+# by line.
+- name: Write row-counts-rollback
+  ansible.builtin.copy:
+    content: "{{ __rollback_counts.stdout_lines | join(__rollback_nl) }}\n"
+    dest: "{{ __rollback_backup }}/row-counts-rollback"
+    owner: root
+    group: root
+    mode: "0644"
+  vars:
+    __rollback_nl: "\n"
+
+- name: Read row-counts-before
+  ansible.builtin.slurp:
+    path: "{{ __rollback_backup }}/row-counts-before"
+  register: __rollback_before
+
+- name: Fail when a table has fewer rows than before the update
+  ansible.builtin.assert:
+    that: __rollback_lost | length == 0
+    fail_msg: >-
+      After the rollback, a table has fewer rows than before the update:
+      {{ __rollback_lost }}. Compare {{ __rollback_backup }}/row-counts-before
+      with row-counts-rollback beside it.
+    quiet: true
+  vars:
+    __rollback_before_rows: >-
+      {{ (__rollback_before.content | b64decode).splitlines() | map('split') | list }}
+    __rollback_after_rows: "{{ __rollback_counts.stdout_lines | map('split') | list }}"
+    __rollback_lost: >-
+      {%- set after = {} -%}
+      {%- for row in __rollback_after_rows if row | length == 3 and row[1] != '-' -%}
+      {%- set _ = after.update({row[0] ~ ' ' ~ row[1]: row[2] | int}) -%}
+      {%- endfor -%}
+      {%- set lost = [] -%}
+      {%- for row in __rollback_before_rows if row | length == 3 and row[1] != '-' -%}
+      {%- set table = row[0] ~ ' ' ~ row[1] -%}
+      {%- if table not in after -%}
+      {%- set _ = lost.append(table ~ ' ' ~ row[2] ~ ' -> missing') -%}
+      {%- elif after[table] < row[2] | int -%}
+      {%- set _ = lost.append(table ~ ' ' ~ row[2] ~ ' -> ' ~ after[table]) -%}
+      {%- endif -%}
+      {%- endfor -%}
+      {{- lost | join(', ') -}}

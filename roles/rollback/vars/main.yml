@@ -1,0 +1,23 @@
+---
+# Where the role reads the stack's files, and which Compose files it compares.
+__rollback_raw_base: https://raw.githubusercontent.com/Stardome-technology/stardome-sead
+__rollback_compose_files:
+  - compose.yaml
+  - compose.production.yaml
+
+# The only Compose project whose volumes the update's backup reads.
+__rollback_project: stardome-sead
+
+# The databases the update's backup holds, each with the volume it lives in.
+# edge.db is never among them.
+__rollback_databases:
+  - file: sead.db
+    volume: sead_core_data
+  - file: sourcedata.db
+    volume: sourcedata_data
+  - file: pin-service.db
+    volume: pin_data
+
+# The first edge-service release after stardome-sead's token-key cutover. A
+# rollback never goes from it or later to a release before it.
+__rollback_cutover_version: 1.4.0
