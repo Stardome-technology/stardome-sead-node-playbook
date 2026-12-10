@@ -67,68 +67,39 @@
         | map(attribute='content') | first | from_yaml).secrets
         | default({}) | list }}
 
-# An update that stopped after it started the pinned ref's stack and before it
-# deleted the org's key files leaves the Compose files the pinned ref's, so a
-# rerun finishes it here, once every service runs.
-- name: Finish deleting the org's key files
-  when: __update_at_ref and __update_org_keys_unread | length > 0
-  block:
-    - name: Read whether the org's key files are left over
-      ansible.builtin.stat:
-        path: "{{ install_key_dir }}/{{ item }}"
-        get_checksum: false
-      register: __update_org_keys_found
-      loop: "{{ __update_org_keys_unread }}"
+# An update that stopped after it installed the pinned ref's Compose files and
+# before it deleted the org's key files leaves those files on a node whose
+# Compose files are the pinned ref's. The Compose files alone don't show that
+# the stack came up at the pinned ref or that no table lost rows, so a rerun
+# refuses rather than deletes them.
+- name: Read whether the org's key files are left over
+  ansible.builtin.stat:
+    path: "{{ install_key_dir }}/{{ item }}"
+    get_checksum: false
+  register: __update_org_keys_found
+  loop: "{{ __update_org_keys_unread }}"
+  when: __update_at_ref
 
-    - name: Keep the org's key files left over
-      ansible.builtin.set_fact:
-        __update_org_keys_left: >-
-          {{ __update_org_keys_found.results | selectattr('stat.exists')
-            | map(attribute='item') | list }}
-
-    # docker ps reads the project's containers by their label and changes
-    # nothing, so it runs even under --check. No module of ansible-core reads
-    # Docker's containers, so docker runs.
-    - name: Read the stack's containers
-      ansible.builtin.command:
-        argv:
-          - docker
-          - ps
-          - --all
-          - --filter
-          - label=com.docker.compose.project={{ __update_project_name }}
-          - --format
-          - json
-      register: __update_ps
-      check_mode: false
-      changed_when: false
-      when: __update_org_keys_left | length > 0
-
-    # docker ps gives the health check's state only in Status, as
-    # "(healthy)", "(unhealthy)" or "(health: starting)".
-    - name: Refuse to delete the org's key files while the stack is down
-      ansible.builtin.assert:
-        that: >-
-          __update_containers | length > 0
-          and __update_containers | rejectattr('State', 'equalto', 'running')
-            | list | length == 0
-          and __update_containers | map(attribute='Status')
-            | select('search', 'unhealthy|health: starting') | list | length == 0
-        fail_msg: >-
-          {{ __update_org_keys_left | join(' and ') }} are left in
-          {{ install_key_dir }} from before the token-key cutover, and the
-          stack is stopped or unhealthy, so the role doesn't delete them yet.
-          Bring every service up at stardome-sead {{ __update_ref }}, then run
-          the update again.
-        quiet: true
-      vars:
-        __update_containers: >-
-          {{ __update_ps.stdout_lines | select | map('from_json') | list }}
-      when: __update_org_keys_left | length > 0
-
-    - name: Delete the org's key files left over
-      ansible.builtin.include_tasks: org_keys.yml
-      when: __update_org_keys_left | length > 0
+- name: Refuse a node at the pinned ref that still holds the org's key files
+  ansible.builtin.assert:
+    that: __update_org_keys_left | length == 0
+    fail_msg: >-
+      {{ __update_org_keys_left | join(' and ') }} are left in
+      {{ install_key_dir }} from before the token-key cutover, though the
+      stack's Compose files are already those at stardome-sead
+      {{ __update_ref }}, so an earlier update or install didn't finish, and
+      the stack may still run the commit before it. Set
+      install_token_signing_key and install_token_public_key, run the
+      stardome.sead_node.install playbook, compare each table's rows with
+      row-counts-before in the newest backup under {{ update_backup_dir }},
+      then delete the files by hand. Nothing was changed.
+    quiet: true
+  vars:
+    __update_org_keys_left: >-
+      {{ __update_org_keys_found.results | default([])
+        | selectattr('stat.exists', 'defined') | selectattr('stat.exists')
+        | map(attribute='item') | list }}
+  when: __update_at_ref
 
 - name: Stop when the installed Compose files are the pinned ref's
   ansible.builtin.meta: end_role

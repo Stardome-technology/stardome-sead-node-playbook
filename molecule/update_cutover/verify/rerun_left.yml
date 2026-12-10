@@ -1,0 +1,41 @@
+---
+# Checks that a rerun, on a node whose Compose files are already the
+# inventory's ref's but whose key directory still holds the org's key files,
+# as an update leaves it when it stops before it deletes them, fails, naming
+# the files, and leaves them: the Compose files alone don't show that the
+# stack came up at that ref or that no table lost rows. A dynamic include
+# passes neither ignore_errors nor register to the role's tasks, so rescue
+# catches the failure and keeps its message.
+- name: Leave the org's key files over
+  ansible.builtin.include_tasks: put_back.yml
+
+- name: Rerun the role
+  block:
+    - name: Rerun the role with the org's key files left over
+      ansible.builtin.include_role:
+        name: update
+
+    - name: Keep that the role didn't fail
+      ansible.builtin.set_fact:
+        verify_update_left_msg: ""
+  rescue:
+    - name: Keep the failure's message
+      ansible.builtin.set_fact:
+        verify_update_left_msg: >-
+          {{ ansible_failed_result.msg | default('failed with no message') }}
+
+- name: Read the key files after the rerun
+  ansible.builtin.include_tasks: keys.yml
+
+- name: Record the left-over rerun check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_check: >-
+      A rerun with the org's key files left over fails, naming
+      org_signing_key.hex and org_public_key.hex as left from before the
+      cutover, and leaves both files
+    verify_ok: >-
+      {{ verify_update_left_msg is search('org_signing_key\.hex and org_public_key\.hex')
+        and verify_update_left_msg is search("didn't finish")
+        and verify_update_keys['org_signing_key.hex'] | default(false)
+        and verify_update_keys['org_public_key.hex'] | default(false) }}

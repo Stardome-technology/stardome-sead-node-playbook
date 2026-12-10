@@ -483,10 +483,13 @@ and `install_org_public_key` instead of the token keys. The role then writes
 the org's signing key on every host that it runs on, so run it only on the
 org's edge hosts.
 
-The role deletes no key file. After you move a node across the cutover, delete
-`org_signing_key.hex` and `org_public_key.hex` from `install_key_dir` by hand,
-as step 4 of the cutover order requires. After you move a node back, the token
-key files stay, and the stack ignores them.
+The role deletes no key file. When the [`update`](#update) role moves a node
+across the cutover, it deletes `org_signing_key.hex` and `org_public_key.hex`
+from `install_key_dir`, as step 4 of the cutover order requires. When you move
+a node across the cutover with this role instead, delete both files by hand;
+until you do, the `update` role fails at the same `install_sead_ref`, naming
+them. After you move a node back, the token key files stay, and the stack
+ignores them.
 
 The role creates no directory. It writes into the stack's directory, `keys/`
 and `secrets/`, which the `directories` and `gateway_tls` roles create, and
@@ -528,7 +531,9 @@ ansible-playbook -i inventory.yml stardome.sead_node.update
 
 The role takes the `install` role's variables, and runs that role to install
 the new files and start the stack. When the stack's Compose files are already
-those at `install_sead_ref`, it does nothing. Otherwise it:
+those at `install_sead_ref`, it changes nothing: it finishes, or it fails,
+naming the files, when `install_key_dir` still holds an org key file that the
+Compose files at that commit don't read. Otherwise it:
 
 1. installs `sqlite3` from Ubuntu's archive;
 2. backs up `sead.db`, `sourcedata.db`, and `pin-service.db` with the stack's
@@ -543,7 +548,29 @@ those at `install_sead_ref`, it does nothing. Otherwise it:
 5. runs the `install` role, which starts the stack and waits for each service
   to be healthy;
 6. counts the rows again, as `row-counts-after`, and fails, naming each table
-  with its counts, when a table has fewer rows than before or is gone.
+  with its counts, when a table has fewer rows than before or is gone;
+7. when the Compose files at `install_sead_ref` come after SEAD's
+  [token-key cutover](https://github.com/Stardome-technology/stardome-sead/blob/00e111fd3ca1ab8f3745fb0ee3bbfd3518427b7d/README.md#token-key-cutover-sead_v140),
+  deletes `org_signing_key.hex` and `org_public_key.hex` from
+  `install_key_dir`, as step 4 of the cutover order requires. An update
+  between two commits from before the cutover keeps them.
+
+Before you update a node across the cutover, do steps 0 to 2 of the cutover
+order: run sead-core 1.4.0 or later on every node, mint the edge's token key,
+and authorize it with the org's key. The authorization stays a hand step on
+the offline machine that holds the org's key, as the cutover order describes,
+and no role runs it. Then set `install_token_signing_key` and
+`install_token_public_key` in your inventory, and move `install_sead_ref`.
+
+If an update across the cutover stops after it installs the new Compose files
+and before it deletes the org's key files, a rerun fails, naming the files,
+since the Compose files alone don't show that the update finished, and the
+stack may still run the commit before it. Set `install_token_signing_key` and
+`install_token_public_key`, and run the `install` playbook, which starts the
+stack at `install_sead_ref`. Then compare each table's rows with
+`row-counts-before` in the newest backup under `update_backup_dir`, and delete
+the files by hand. The [`rollback`](#rollback) role refuses a rollback across
+the cutover.
 
 The role fails, and changes nothing, when `install_compose_project_name`
 isn't `stardome-sead`, since the backup script reads only that project's

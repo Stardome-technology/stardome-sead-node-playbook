@@ -5,15 +5,16 @@
 # integrator's inventory would, with install_sead_ref at a ref after the
 # cutover, the one the update moves to; the converge installs a ref from
 # before it itself. So the inventory sets both the org's keys, which the old
-# ref reads, and the edge's token keys, which the new ref reads. Every ID and
-# key is a fixed fake, since only edge-service reads the key files and it
-# starts only once the edge is enrolled, which this scenario never does: the
-# scenario needs no repository secret, and the org key files it deletes hold
-# no real key. The project keeps its default name, stardome-sead, since the
-# stack's backup script reads only that project's volumes. The gateway's
-# secrets are fixed fakes, its TLS pair is the gateway_tls scenario's first
-# test pair, and pin-service gets an IPFS endpoint that resolves nowhere, as
-# in the update scenario.
+# ref reads, and the edge's token keys, which the new ref reads. The org's and
+# the edge's IDs and keys come from ci_sead_keys, the throwaway org that the
+# SEAD_CI_KEYS secret holds, so naming ci_sead_keys here tells make test and
+# CI that the scenario needs that secret. The token keys are fixed fakes, as
+# in the install scenario, since only edge-service reads them and it starts
+# only once the edge is enrolled, which this scenario never does. The project
+# keeps its default name, stardome-sead, since the stack's backup script reads
+# only that project's volumes. The gateway's secrets are fixed fakes, its TLS
+# pair is the gateway_tls scenario's first test pair, and pin-service gets an
+# IPFS endpoint that resolves nowhere, as in the update scenario.
 scenario:
   name: update_cutover
 
@@ -35,12 +36,12 @@ provisioner:
         install_stack_dir: /opt/stardome-sead
         install_key_dir: /opt/stardome-sead/keys
         install_ipfs_api_base_url: https://ipfs.invalid
-        install_org_id: "{{ '0a9e1d00' * 8 }}"
-        install_edge_id: "{{ 'ed9e1d00' * 8 }}"
+        install_org_id: "{{ ci_sead_keys.org_id }}"
+        install_edge_id: "{{ ci_sead_keys.edge_id }}"
         install_gossip_advertise: /ip4/192.0.2.10/tcp/31002
-        install_edge_signing_key: "{{ 'ed9e5161' * 16 }}"
-        install_org_signing_key: "{{ '0a9e5161' * 16 }}"
-        install_org_public_key: "{{ '0a9eb1c0' * 8 }}"
+        install_edge_signing_key: "{{ ci_sead_keys.edge_secret_key }}"
+        install_org_signing_key: "{{ ci_sead_keys.org_secret_key }}"
+        install_org_public_key: "{{ ci_sead_keys.org_public_key }}"
         install_token_signing_key: "{{ '70ce5161' * 16 }}"
         install_token_public_key: "{{ '70ce5b1c' * 8 }}"
         install_sead_auth_secret: "{{ '5ead0a17' * 8 }}"

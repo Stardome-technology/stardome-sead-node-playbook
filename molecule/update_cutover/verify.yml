@@ -3,11 +3,11 @@
 # end, so one run reports each failed check with its own message instead of
 # stopping at the first. The first checks read the node as the converge's
 # update across the cutover left it, and its backup. The last checks run the
-# role again with the org's key files put back, as an update leaves them when
-# it stops before it deletes them: first with a service stopped, then with
-# every service running, in this order. Verify loads no role, so it reads no
-# role default: the refs and paths are literals here. It runs as root, since
-# only root can read the volumes, the backup and the key directory.
+# role again: with the org's key files put back, as an update leaves them when
+# it stops before it deletes them, then with them deleted, in this order.
+# Verify loads no role, so it reads no role default: the refs and paths are
+# literals here. It runs as root, since only root can read the volumes, the
+# backup and the key directory.
 - name: Verify
   hosts: all
   gather_facts: false
@@ -68,10 +68,10 @@
     - name: The key directory holds the key files the new ref asks for
       ansible.builtin.include_tasks: verify/token_keys.yml
 
-    - name: A rerun with a service stopped fails and leaves the org's key files
-      ansible.builtin.include_tasks: verify/rerun_stopped.yml
+    - name: A rerun with the org's key files left over fails and leaves them
+      ansible.builtin.include_tasks: verify/rerun_left.yml
 
-    - name: A rerun with every service running deletes the org's key files
+    - name: A rerun with no org key file left over finishes
       ansible.builtin.include_tasks: verify/rerun.yml
 
     - name: Every check holds
