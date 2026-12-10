@@ -1,0 +1,44 @@
+---
+# Counts every table's rows in sead.db, sourcedata.db and the converge's
+# stand-in pin-service.db as the instance holds them now into
+# verify_rollback_live, a dict from "<database> <table>" to the
+# table's rows. A database that can't be read leaves its tables out, so the
+# checks that read them fail.
+#
+# No module of ansible-core reads an SQLite database, so Python does, and
+# opens each database read-only.
+- name: Count every table's rows in sead.db, sourcedata.db and pin-service.db
+  ansible.builtin.command:
+    argv:
+      - python3
+      - -c
+      - |
+        import sqlite3, sys
+        for path in sys.argv[1:]:
+            db = sqlite3.connect("file:" + path + "?mode=ro", uri=True)
+            names = [r[0] for r in db.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")]
+            for name in names:
+                rows = db.execute('SELECT count(*) FROM "%s"' % name).fetchone()[0]
+                print(path.rsplit("/", 1)[1], name, rows)
+            db.close()
+      - "{{ verify_rollback_volumes }}/stardome-sead_sead_core_data/_data/sead.db"
+      - "{{ verify_rollback_volumes }}/stardome-sead_sourcedata_data/_data/sourcedata.db"
+      - "{{ verify_rollback_volumes }}/stardome-sead_pin_data/_data/pin-service.db"
+  register: verify_rollback_live_read
+  changed_when: false
+  failed_when: false
+
+- name: Start with no count
+  ansible.builtin.set_fact:
+    verify_rollback_live: {}
+
+- name: Keep each table's rows
+  ansible.builtin.set_fact:
+    verify_rollback_live: >-
+      {{ verify_rollback_live | combine({item[0] ~ ' ' ~ item[1]: item[2] | int}) }}
+  loop: >-
+    {{ verify_rollback_live_read.stdout_lines | default([])
+      | map('split') | selectattr('2', 'defined') | list }}
+  loop_control:
+    label: "{{ item[0] }} {{ item[1] }}"

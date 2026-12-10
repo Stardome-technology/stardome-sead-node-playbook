@@ -1,0 +1,13 @@
+---
+# Lists the backups, the directories under the backup directory,
+# into verify_rollback_backups, sorted by name, which is the backup's UTC time.
+- name: List the backups
+  ansible.builtin.find:
+    paths: "{{ verify_rollback_backup_root }}"
+    file_type: directory
+  register: verify_rollback_found
+
+- name: Keep the backups, oldest first
+  ansible.builtin.set_fact:
+    verify_rollback_backups: >-
+      {{ verify_rollback_found.files | map(attribute='path') | sort }}

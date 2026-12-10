@@ -1,0 +1,40 @@
+---
+# Checks that the rollback restored pin-service.db when the update's backup
+# holds it: the backup holds the stand-in the converge wrote into the pin_data
+# volume before the update, and the stand-in in the volume holds only its row
+# from before the update, so the row the converge added after it is gone.
+# Reads verify_rollback_backup.
+- name: Read whether the update's backup holds pin-service.db
+  ansible.builtin.stat:
+    path: "{{ verify_rollback_backup }}/pin-service.db"
+  register: verify_rollback_backup_pin
+
+# No module of ansible-core reads an SQLite database, so Python does, and
+# opens it read-only.
+- name: Read the stand-in pin-service.db's rows
+  ansible.builtin.command:
+    argv:
+      - python3
+      - -c
+      - |
+        import sqlite3, sys
+        db = sqlite3.connect("file:" + sys.argv[1] + "?mode=ro", uri=True)
+        for (note,) in db.execute("SELECT note FROM molecule_stand_in ORDER BY note"):
+            print(note)
+        db.close()
+      - "{{ verify_rollback_volumes }}/stardome-sead_pin_data/_data/pin-service.db"
+  register: verify_rollback_pin_rows
+  changed_when: false
+  failed_when: false
+
+- name: Record the pin-service.db check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_check: >-
+      The update's backup holds pin-service.db, and the rollback restored it:
+      its stand-in table holds the row written before the update and not the
+      one written after
+    verify_ok: >-
+      {{ verify_rollback_backup_pin.stat.exists
+        and verify_rollback_pin_rows.rc == 0
+        and verify_rollback_pin_rows.stdout_lines == ['written before the update'] }}

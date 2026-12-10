@@ -1,0 +1,27 @@
+---
+# Reads a row-count file in the update's backup, one line per table,
+# <database> <table> <rows>, or <database> - absent for a database that
+# doesn't exist, as the update procedure writes them. Takes
+# verify_rollback_counts_file, the file's path, and sets
+# verify_rollback_counts, a dict from "<database> <table>" to the table's
+# rows. A missing file leaves it empty, so the checks that read it fail.
+- name: Read {{ verify_rollback_counts_file | basename }}
+  ansible.builtin.slurp:
+    path: "{{ verify_rollback_counts_file }}"
+  register: verify_rollback_counts_read
+  failed_when: false
+
+- name: Start with no count
+  ansible.builtin.set_fact:
+    verify_rollback_counts: {}
+
+- name: Keep each table's rows
+  ansible.builtin.set_fact:
+    verify_rollback_counts: >-
+      {{ verify_rollback_counts | combine({item[0] ~ ' ' ~ item[1]: item[2] | int}) }}
+  loop: >-
+    {{ (verify_rollback_counts_read.content | default('') | b64decode).splitlines()
+      | map('split') | selectattr('2', 'defined')
+      | rejectattr('1', 'equalto', '-') | list }}
+  loop_control:
+    label: "{{ item[0] }} {{ item[1] }}"

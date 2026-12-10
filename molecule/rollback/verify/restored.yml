@@ -1,0 +1,63 @@
+---
+# Checks that the rollback restored sead.db and sourcedata.db from the update's
+# backup: row-counts-before counted the rows the converge added before the
+# update, every table it counted holds at least as many rows now, and the two
+# tables the converge wrote to hold exactly their pre-update rows, so the rows
+# it added after the update are gone; and that it left edge.db untouched: the
+# stand-in the converge wrote into the edge_data volume after the update still
+# has the checksum the converge recorded before the rollback, and the update's
+# backup holds no edge.db to restore. Reads verify_rollback_backup.
+- name: Read the counts before the update
+  ansible.builtin.include_tasks: counts.yml
+  vars:
+    verify_rollback_counts_file: "{{ verify_rollback_backup }}/row-counts-before"
+
+- name: Keep the counts before the update
+  ansible.builtin.set_fact:
+    verify_rollback_before: "{{ verify_rollback_counts }}"
+    verify_rollback_lost: []
+
+- name: Count the rows now
+  ansible.builtin.include_tasks: live.yml
+
+- name: Keep each table with fewer rows than before the update
+  ansible.builtin.set_fact:
+    verify_rollback_lost: "{{ verify_rollback_lost + [item.key] }}"
+  loop: "{{ verify_rollback_before | dict2items }}"
+  when: >-
+    item.key not in verify_rollback_live
+    or verify_rollback_live[item.key] < item.value
+
+- name: Read edge.db's checksum now
+  ansible.builtin.stat:
+    path: "{{ verify_rollback_volumes }}/stardome-sead_edge_data/_data/edge.db"
+    checksum_algorithm: sha256
+  register: verify_rollback_edge_db
+
+- name: Read whether the update's backup holds an edge.db
+  ansible.builtin.stat:
+    path: "{{ verify_rollback_backup }}/edge.db"
+  register: verify_rollback_backup_edge_db
+
+- name: Record the restore check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_rollback_edge_before: >-
+      {{ lookup('ansible.builtin.file',
+        lookup('ansible.builtin.env', 'MOLECULE_EPHEMERAL_DIRECTORY')
+        ~ '/rollback-edge-db', errors='ignore') | default('', true) | trim }}
+    verify_check: >-
+      sead.db's dag_edges holds its 2 pre-update rows and sourcedata.db's
+      disclosure_audit its 3, without the rows added after the update, no
+      table has fewer rows than before the update, edge.db has the checksum
+      it had before the rollback, and the update's backup holds no edge.db
+    verify_ok: >-
+      {{ verify_rollback_before['sead.db dag_edges'] | default(-1) == 2
+        and verify_rollback_before['sourcedata.db disclosure_audit'] | default(-1) == 3
+        and verify_rollback_live['sead.db dag_edges'] | default(-1) == 2
+        and verify_rollback_live['sourcedata.db disclosure_audit'] | default(-1) == 3
+        and verify_rollback_lost | length == 0
+        and verify_rollback_edge_before | length == 64
+        and verify_rollback_edge_db.stat.checksum | default('')
+          == verify_rollback_edge_before
+        and not verify_rollback_backup_edge_db.stat.exists }}

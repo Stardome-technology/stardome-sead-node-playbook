@@ -1,0 +1,57 @@
+---
+# Checks that the role, with a Compose project name other than stardome-sead,
+# fails naming the reason, and changes nothing: the Compose files, the
+# containers and the rows stay as they were, with a rollback pending. The
+# update's backup and the restore read only the stardome-sead project's
+# volumes. The converge's run, with the default name, is its positive
+# control. A dynamic include passes neither ignore_errors nor register to the
+# role's tasks, so rescue catches the failure and keeps its message.
+- name: Make a rollback pending
+  ansible.builtin.include_tasks: pending.yml
+  vars:
+    verify_rollback_pending: "{{ verify_rollback_new }}"
+
+- name: Read the state before the run
+  ansible.builtin.include_tasks: state.yml
+
+- name: Keep the state before the run
+  ansible.builtin.set_fact:
+    verify_rollback_project_before: "{{ verify_rollback_state }}"
+
+- name: Run the role with another project name
+  block:
+    - name: Run the role with install_compose_project_name sead-other
+      ansible.builtin.include_role:
+        name: rollback
+      # The rollback role runs the install role with the inventory's inputs,
+      # so a check that changes one names the install role's variable. Goes
+      # once the rollback role takes an input of its own for it.
+      vars:
+        install_compose_project_name: sead-other  # noqa: var-naming[no-role-prefix]
+
+    - name: Keep that the role didn't fail
+      ansible.builtin.set_fact:
+        verify_rollback_project_msg: ""
+  rescue:
+    - name: Keep the failure's message
+      ansible.builtin.set_fact:
+        verify_rollback_project_msg: >-
+          {{ ansible_failed_result.msg | default('failed with no message') }}
+
+- name: Read the state after the run
+  ansible.builtin.include_tasks: state.yml
+
+- name: Record the project name check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_check: >-
+      With install_compose_project_name sead-other, the role fails naming
+      stardome-sead and leaves the Compose files, the containers and the rows
+      as they were
+    verify_ok: >-
+      {{ verify_rollback_project_msg is search('install_compose_project_name')
+        and verify_rollback_project_msg is search('stardome-sead')
+        and verify_rollback_state == verify_rollback_project_before
+        and verify_rollback_state.files
+          == [verify_rollback_new['compose.yaml'],
+            verify_rollback_new['compose.production.yaml']] }}

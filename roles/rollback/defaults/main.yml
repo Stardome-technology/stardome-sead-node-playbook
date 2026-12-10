@@ -1,0 +1,11 @@
+---
+# Rolling the SEAD stack back on a host the update role updated. The role
+# reads the install role's inputs from the inventory, install_sead_ref,
+# install_stack_dir and install_compose_project_name among them, and runs the
+# install role with them, so it declares only its own inputs here. Before a
+# rollback, set install_sead_ref back to the commit the node ran before the
+# update.
+
+# The directory the update role writes each backup into, the same path as
+# update_backup_dir and directories_backup_dir.
+rollback_backup_dir: /var/backups/sead

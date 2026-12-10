@@ -1,0 +1,54 @@
+---
+# Checks that the role refuses to roll back when it can't read the version of
+# the edge-service the node runs, since it then can't tell whether the
+# rollback crosses the token-key cutover, and changes nothing: the Compose
+# files, the containers and the rows stay as they were. The stack's directory
+# gets the cutover ref's Compose files with edge-service's image pinned by
+# digest alone, with no version tag. The converge's run, from a node whose
+# edge-service image has its version, is its positive control. A dynamic
+# include passes neither ignore_errors nor register to the role's tasks, so
+# rescue catches the failure and keeps its message.
+- name: Make a rollback from an edge-service with no version pending
+  ansible.builtin.include_tasks: pending.yml
+  vars:
+    verify_rollback_pending: "{{ verify_rollback_unversioned }}"
+
+- name: Read the state before the run
+  ansible.builtin.include_tasks: state.yml
+
+- name: Keep the state before the run
+  ansible.builtin.set_fact:
+    verify_rollback_unversioned_before: "{{ verify_rollback_state }}"
+
+- name: Run the role from an edge-service with no version
+  block:
+    - name: Run the role from an edge-service pinned by digest alone
+      ansible.builtin.include_role:
+        name: rollback
+
+    - name: Keep that the role didn't fail
+      ansible.builtin.set_fact:
+        verify_rollback_unversioned_msg: ""
+  rescue:
+    - name: Keep the failure's message
+      ansible.builtin.set_fact:
+        verify_rollback_unversioned_msg: >-
+          {{ ansible_failed_result.msg | default('failed with no message') }}
+
+- name: Read the state after the run
+  ansible.builtin.include_tasks: state.yml
+
+- name: Record the unversioned edge-service check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_check: >-
+      From an edge-service image with no version tag, the role fails naming
+      edge-service and the token-key cutover and leaves the Compose files, the
+      containers and the rows as they were
+    verify_ok: >-
+      {{ verify_rollback_unversioned_msg is search('edge-service')
+        and verify_rollback_unversioned_msg is search('token-key cutover')
+        and verify_rollback_state == verify_rollback_unversioned_before
+        and verify_rollback_state.files
+          == [verify_rollback_unversioned['compose.yaml'],
+            verify_rollback_unversioned['compose.production.yaml']] }}

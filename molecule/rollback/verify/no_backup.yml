@@ -1,0 +1,57 @@
+---
+# Checks that the role, toward a ref that no backup in the backup directory
+# records as the commit the node ran before an update, fails naming the ref,
+# and changes nothing: the Compose files, the containers and the rows stay as
+# they were. The newer ref is such a ref, since the only update started from
+# the inventory's, so the inventory's ref's Compose files go back in the
+# stack's directory, for a rollback to the newer ref to be pending. The
+# converge's run, toward the ref the backup records, is its positive
+# control. A dynamic include passes neither ignore_errors nor
+# register to the role's tasks, so rescue catches the failure and keeps its
+# message.
+- name: Make a rollback to the newer ref pending
+  ansible.builtin.include_tasks: pending.yml
+  vars:
+    verify_rollback_pending: "{{ verify_rollback_old }}"
+
+- name: Read the state before the run
+  ansible.builtin.include_tasks: state.yml
+
+- name: Keep the state before the run
+  ansible.builtin.set_fact:
+    verify_rollback_no_backup_before: "{{ verify_rollback_state }}"
+
+- name: Run the role toward a ref no backup starts from
+  block:
+    - name: Run the role with install_sead_ref {{ verify_rollback_new_ref }}
+      ansible.builtin.include_role:
+        name: rollback
+      # The rollback role reads the ref to roll back to from the install
+      # role's variable, as the update role does. Goes once the rollback role
+      # takes an input of its own for it.
+      vars:
+        install_sead_ref: "{{ verify_rollback_new_ref }}"  # noqa: var-naming[no-role-prefix]
+
+    - name: Keep that the role didn't fail
+      ansible.builtin.set_fact:
+        verify_rollback_no_backup_msg: ""
+  rescue:
+    - name: Keep the failure's message
+      ansible.builtin.set_fact:
+        verify_rollback_no_backup_msg: >-
+          {{ ansible_failed_result.msg | default('failed with no message') }}
+
+- name: Read the state after the run
+  ansible.builtin.include_tasks: state.yml
+
+- name: Record the missing backup check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_check: >-
+      Toward stardome-sead {{ verify_rollback_new_ref }}, which no backup
+      starts from, the role fails naming the ref and the backup directory and
+      leaves the Compose files, the containers and the rows as they were
+    verify_ok: >-
+      {{ verify_rollback_no_backup_msg is search(verify_rollback_new_ref)
+        and verify_rollback_no_backup_msg is search(verify_rollback_backup_root)
+        and verify_rollback_state == verify_rollback_no_backup_before }}

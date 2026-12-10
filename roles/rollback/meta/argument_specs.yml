@@ -1,0 +1,33 @@
+---
+argument_specs:
+  main:
+    short_description: Roll the SEAD stack back to the pinned stardome-sead commit
+    description:
+      - Rolls back a node the C(update) role updated to the Compose files at
+        C(install_sead_ref), which the operator sets back to the commit the
+        node ran before the update, as SEAD's rollback procedure does. It
+        reads the C(install) role's inputs and runs that role with them.
+      - Does nothing when the installed Compose files are already those at
+        C(install_sead_ref).
+      - Otherwise it picks the newest backup in C(rollback_backup_dir) whose
+        C(pre-update-commit) is C(install_sead_ref), installs C(sqlite3) from
+        Ubuntu's archive, pulls the images that ref pins, stops the stack,
+        and restores C(sead.db) and C(sourcedata.db), and C(pin-service.db)
+        when the backup holds it. The restore drops every row written since
+        the backup. It never restores C(edge.db). It then runs the C(install)
+        role, counts the rows into C(row-counts-rollback) beside the backup,
+        and fails, naming the table, when a table has fewer rows than before
+        the update.
+      - It refuses, changing nothing, when C(install_compose_project_name)
+        isn't C(stardome-sead), since the backup holds only that project's
+        volumes; when no backup records C(install_sead_ref) as the commit the
+        node ran before an update; or when the node runs edge-service 1.4.0
+        or later and C(install_sead_ref) pins one before it, since a rollback
+        never crosses the token-key cutover.
+    options:
+      rollback_backup_dir:
+        type: path
+        default: /var/backups/sead
+        description:
+          - The directory the C(update) role writes each backup into, the
+            same path as C(update_backup_dir) and C(directories_backup_dir).

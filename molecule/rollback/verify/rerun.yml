@@ -1,0 +1,70 @@
+---
+# Checks that rerunning the role after a rollback whose stack didn't come back
+# up finishes it: with the Compose files already the inventory's ref's, as the
+# install role leaves them before its start fails, and the stack stopped, the
+# role starts the stack, and keeps the rows written since, so it restores
+# nothing again. A row goes into sead.db's dag_edges while the stack is
+# stopped, for the check to tell a second restore from none. Runs before the
+# checks that put another ref's Compose files in the stack's directory.
+#
+# No module of ansible-core manages a Compose project, so docker runs.
+- name: Stop the stack, as a failed start leaves it
+  ansible.builtin.command:
+    argv: [docker, compose, stop]
+    chdir: "{{ verify_rollback_dir }}"
+  changed_when: true
+
+# No module of ansible-core writes to an SQLite database, so Python does.
+- name: Add a row to sead.db's dag_edges while the stack is stopped
+  ansible.builtin.command:
+    argv:
+      - python3
+      - -c
+      - |
+        import sqlite3, sys
+        db = sqlite3.connect(sys.argv[1])
+        db.executescript("INSERT INTO dag_edges VALUES (x'aa', x'ee');")
+        db.close()
+      - "{{ verify_rollback_volumes }}/stardome-sead_sead_core_data/_data/sead.db"
+  changed_when: true
+
+- name: Rerun the role
+  block:
+    - name: Rerun the role with the stack stopped
+      ansible.builtin.include_role:
+        name: rollback
+
+    - name: Keep that the role didn't fail
+      ansible.builtin.set_fact:
+        verify_rollback_rerun_msg: ""
+  rescue:
+    - name: Keep the failure's message
+      ansible.builtin.set_fact:
+        verify_rollback_rerun_msg: >-
+          {{ ansible_failed_result.msg | default('failed with no message') }}
+
+- name: Read the stack's containers after the rerun
+  ansible.builtin.include_tasks: containers.yml
+
+- name: Count the rows after the rerun
+  ansible.builtin.include_tasks: live.yml
+
+- name: Record the rerun check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_rollback_healthy: [sead-core, pin-service, source-data-service, gateway]
+    verify_check: >-
+      Rerun with the Compose files already the inventory's ref's and the stack
+      stopped, the role finishes without failing, every service but
+      edge-service is healthy, gossip-node is running, and sead.db's
+      dag_edges keeps the row written while the stack was stopped
+    verify_ok: >-
+      {{ verify_rollback_rerun_msg == ''
+        and verify_rollback_healthy
+          | select('in', verify_rollback_containers)
+          | map('extract', verify_rollback_containers)
+          | map(attribute='State.Health.Status', default='')
+          | select('equalto', 'healthy') | list | length == 4
+        and (verify_rollback_containers['gossip-node'] | default({})).State.Status
+          | default('') == 'running'
+        and verify_rollback_live['sead.db dag_edges'] | default(-1) == 3 }}
