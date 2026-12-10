@@ -83,7 +83,7 @@
     - name: The second create's keys differ from the first's
       ansible.builtin.include_tasks: verify/differ.yml
 
-    - name: A verbose create whose keygen run fails never leaks a key
+    - name: A verbose create whose keygen runs fail never leaks a key
       ansible.builtin.include_tasks: verify/secret.yml
 
     - name: Every check holds
