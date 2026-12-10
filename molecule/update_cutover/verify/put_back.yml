@@ -1,0 +1,18 @@
+---
+# Puts stand-ins for the org's key files back in the key directory, as an
+# update leaves them when it stops after it starts the new ref's stack and
+# before it deletes them.
+- name: Put stand-ins for the org's key files back
+  ansible.builtin.copy:
+    content: "{{ item.content }}\n"
+    dest: "{{ verify_update_key_dir }}/{{ item.file }}"
+    owner: 10001
+    group: 10001
+    mode: "0400"
+  loop:
+    - file: org_signing_key.hex
+      content: "{{ '0a9e5161' * 16 }}"
+    - file: org_public_key.hex
+      content: "{{ '0a9eb1c0' * 8 }}"
+  loop_control:
+    label: "{{ item.file }}"

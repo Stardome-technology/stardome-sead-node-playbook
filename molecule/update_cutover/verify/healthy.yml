@@ -1,0 +1,57 @@
+---
+# Checks that the update brought every service healthy within 5 minutes: the
+# first converge's update, whose start and end the converge recorded on the
+# controller from the instance's clock, took at most 300 seconds; each
+# service whose image the update changed started during it; each service with
+# a health check is healthy; gossip-node, which has none, is running; and
+# edge-service, which starts only once the edge is enrolled, was never
+# created. Reads verify_update_containers, verify_update_old_images and
+# verify_update_new_images.
+- name: Read the update's start and end
+  ansible.builtin.set_fact:
+    verify_update_start_at: >-
+      {{ lookup('ansible.builtin.file', verify_update_times ~ '/update-start',
+        errors='ignore') | default('0', true) | int }}
+    verify_update_end_at: >-
+      {{ lookup('ansible.builtin.file', verify_update_times ~ '/update-end',
+        errors='ignore') | default('0', true) | int }}
+    verify_update_started: []
+  vars:
+    verify_update_times: >-
+      {{ lookup('ansible.builtin.env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}
+
+# Docker reports UTC with nanoseconds; the seconds are enough here.
+- name: Keep when each service whose image changed started, in seconds since the epoch
+  ansible.builtin.set_fact:
+    verify_update_started: >-
+      {{ verify_update_started
+        + [(verify_update_containers[item].State.StartedAt[:19]
+            | to_datetime('%Y-%m-%dT%H:%M:%S')
+            - '1970-01-01' | to_datetime('%Y-%m-%d')).total_seconds() | int] }}
+  loop: "{{ verify_update_changed }}"
+  when: item in verify_update_containers
+
+- name: Record the health check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_update_healthy: [sead-core, pin-service, source-data-service, gateway]
+    verify_check: >-
+      The update returned within 5 minutes of its start, each service whose
+      image it changed started during it, every service but edge-service is
+      healthy, gossip-node is running, and edge-service was never created
+    verify_ok: >-
+      {{ verify_update_start_at | int > 0
+        and verify_update_end_at | int >= verify_update_start_at | int
+        and verify_update_end_at | int - verify_update_start_at | int <= 300
+        and verify_update_changed | length > 0
+        and verify_update_started | length == verify_update_changed | length
+        and verify_update_started | min >= verify_update_start_at | int
+        and verify_update_started | max <= verify_update_end_at | int
+        and verify_update_healthy
+          | select('in', verify_update_containers)
+          | map('extract', verify_update_containers)
+          | map(attribute='State.Health.Status', default='')
+          | select('equalto', 'healthy') | list | length == 4
+        and (verify_update_containers['gossip-node'] | default({})).State.Status
+          | default('') == 'running'
+        and 'edge-service' not in verify_update_containers }}

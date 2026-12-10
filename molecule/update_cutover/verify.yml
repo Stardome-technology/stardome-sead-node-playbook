@@ -1,0 +1,84 @@
+---
+# Runs each check and records its result, then asserts every result at the
+# end, so one run reports each failed check with its own message instead of
+# stopping at the first. The first checks read the node as the converge's
+# update across the cutover left it, and its backup. The last checks run the
+# role again with the org's key files put back, as an update leaves them when
+# it stops before it deletes them: first with a service stopped, then with
+# every service running, in this order. Verify loads no role, so it reads no
+# role default: the refs and paths are literals here. It runs as root, since
+# only root can read the volumes, the backup and the key directory.
+- name: Verify
+  hosts: all
+  gather_facts: false
+  become: true
+  vars:
+    verify_update_old_ref: 47e799c2789c2ad9c9f0a5f5684ed972fbcd846e
+    verify_update_dir: /opt/stardome-sead
+    verify_update_key_dir: /opt/stardome-sead/keys
+    verify_update_backup_root: /var/backups/sead
+  tasks:
+    - name: Read the Compose files at the old ref
+      ansible.builtin.include_tasks: verify/pinned.yml
+      vars:
+        verify_update_at: "{{ verify_update_old_ref }}"
+
+    - name: Keep the old ref's images
+      ansible.builtin.set_fact:
+        verify_update_old_images: "{{ verify_update_pinned_images }}"
+
+    - name: Read the Compose files at the inventory's ref
+      ansible.builtin.include_tasks: verify/pinned.yml
+      vars:
+        verify_update_at: "{{ install_sead_ref }}"
+
+    - name: Keep the inventory's ref's images
+      ansible.builtin.set_fact:
+        verify_update_new_images: "{{ verify_update_pinned_images }}"
+        verify_update_changed: []
+
+    - name: Keep each service whose image the inventory's ref changes
+      ansible.builtin.set_fact:
+        verify_update_changed: "{{ verify_update_changed + [item] }}"
+      loop: [sead-core, pin-service, source-data-service, gateway, gossip-node]
+      when: verify_update_new_images[item] != verify_update_old_images[item]
+
+    - name: Read the converge's backup
+      ansible.builtin.include_tasks: verify/backups.yml
+
+    - name: Keep the converge's backup
+      ansible.builtin.set_fact:
+        verify_update_backup: "{{ verify_update_backups | first | default('') }}"
+
+    - name: Read the stack's containers as the converge left them
+      ansible.builtin.include_tasks: verify/containers.yml
+
+    - name: Every service but edge-service is healthy within 5 minutes of the update's start
+      ansible.builtin.include_tasks: verify/healthy.yml
+
+    - name: No table lost a row
+      ansible.builtin.include_tasks: verify/rows.yml
+
+    - name: Read the key files as the converge left them
+      ansible.builtin.include_tasks: verify/keys.yml
+
+    - name: No org key is left in the key directory
+      ansible.builtin.include_tasks: verify/org_keys.yml
+
+    - name: The key directory holds the key files the new ref asks for
+      ansible.builtin.include_tasks: verify/token_keys.yml
+
+    - name: A rerun with a service stopped fails and leaves the org's key files
+      ansible.builtin.include_tasks: verify/rerun_stopped.yml
+
+    - name: A rerun with every service running deletes the org's key files
+      ansible.builtin.include_tasks: verify/rerun.yml
+
+    - name: Every check holds
+      ansible.builtin.assert:
+        that: item.ok
+        fail_msg: "Failed: {{ item.check }}"
+        quiet: true
+      loop: "{{ verify_results }}"
+      loop_control:
+        label: "{{ item.check }}"

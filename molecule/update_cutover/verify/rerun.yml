@@ -1,0 +1,39 @@
+---
+# Checks that a rerun, with the org's key files left over and every service
+# running at the new ref, finishes and deletes them, as an update that
+# stopped before deleting them is finished. Runs after the stopped rerun,
+# which left the files over and started gossip-node again. A dynamic include
+# passes neither ignore_errors nor register to the role's tasks, so rescue
+# catches a failure and keeps its message.
+- name: Leave the org's key files over
+  ansible.builtin.include_tasks: put_back.yml
+
+- name: Rerun the role
+  block:
+    - name: Rerun the role with every service running
+      ansible.builtin.include_role:
+        name: update
+
+    - name: Keep that the role didn't fail
+      ansible.builtin.set_fact:
+        verify_update_rerun_msg: ""
+  rescue:
+    - name: Keep the failure's message
+      ansible.builtin.set_fact:
+        verify_update_rerun_msg: >-
+          {{ ansible_failed_result.msg | default('failed with no message') }}
+
+- name: Read the key files after the rerun
+  ansible.builtin.include_tasks: keys.yml
+
+- name: Record the rerun check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_check: >-
+      A rerun with the org's key files left over and every service running
+      finishes and deletes org_signing_key.hex and org_public_key.hex
+    verify_ok: >-
+      {{ verify_update_rerun_msg == ''
+        and verify_update_keys | length == 5
+        and not verify_update_keys['org_signing_key.hex']
+        and not verify_update_keys['org_public_key.hex'] }}

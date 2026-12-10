@@ -62,6 +62,9 @@
     - name: The stack's Compose files are the inventory's ref's
       ansible.builtin.include_tasks: verify/files.yml
 
+    - name: The org's key files stay after an update between two refs before the cutover
+      ansible.builtin.include_tasks: verify/org_keys.yml
+
     - name: Read the stack's containers as the converge left them
       ansible.builtin.include_tasks: verify/containers.yml
 
