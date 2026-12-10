@@ -1,0 +1,39 @@
+---
+# Reads the edge's keys as the create that verify_demo_create names left
+# them, into verify_demo_keys[verify_demo_create]: the edge ID in .env, the
+# SHA-256 of the edge's and the token's signing key files, never their
+# content, and the token's public key. Each read fails softly, so a missing
+# file leaves its value empty and fails the comparison instead of the play.
+- name: Read the stack's .env
+  ansible.builtin.slurp:
+    path: "{{ install_stack_dir }}/.env"
+  register: verify_demo_env
+  failed_when: false
+
+- name: Read the SHA-256 of each signing key file
+  ansible.builtin.stat:
+    path: "{{ install_key_dir }}/{{ item }}"
+    get_checksum: true
+    checksum_algorithm: sha256
+  register: verify_demo_signing
+  loop: [edge_signing_key.hex, token_signing_key.hex]
+
+- name: Read the token's public key file
+  ansible.builtin.slurp:
+    path: "{{ install_key_dir }}/token_public_key.hex"
+  register: verify_demo_token_public
+  failed_when: false
+
+- name: Keep the create's keys
+  ansible.builtin.set_fact:
+    verify_demo_keys: >-
+      {{ verify_demo_keys | default({}) | combine({verify_demo_create: {
+        'edge_id': verify_demo_env.content | default('') | b64decode
+          | regex_findall("^EDGE_ID='?([0-9a-f]+)'?$", multiline=True)
+          | first | default(''),
+        'edge_signing_key': verify_demo_signing.results[0].stat.checksum
+          | default(''),
+        'token_signing_key': verify_demo_signing.results[1].stat.checksum
+          | default(''),
+        'token_public_key': verify_demo_token_public.content | default('')
+          | b64decode | trim}}) }}

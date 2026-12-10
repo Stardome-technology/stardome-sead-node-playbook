@@ -1,0 +1,99 @@
+---
+- name: Generate the demo edge's keys on the controller
+  delegate_to: localhost
+  become: false
+  block:
+    - name: Refuse a signing key that the inventory sets
+      ansible.builtin.fail:
+        msg: >-
+          The demo create generates the edge's keys, so the inventory must not
+          set {{ demo_keys_set | join(' or ') }}.
+      vars:
+        demo_keys_set: >-
+          {{ (['install_edge_signing_key']
+              if install_edge_signing_key | default('') | length > 0 else [])
+            + (['install_token_signing_key']
+              if install_token_signing_key | default('') | length > 0 else []) }}
+      when: demo_keys_set | length > 0
+
+    - name: Run keygen and delete its async job results
+      block:
+        - name: Run keygen for the edge key and the token key
+          ansible.builtin.include_tasks: keygen.yml
+      always:
+        # A run still going rewrites its result when it ends, so the cleanup
+        # waits for each run to end, which async ends by the timeout at the
+        # latest, whether the wait above failed or not.
+        - name: Wait for each keygen run to end before deleting its result
+          ansible.builtin.async_status:
+            jid: "{{ item.ansible_job_id }}"
+          loop: >-
+            {{ demo_keys_jobs.results | default([])
+              | selectattr('ansible_job_id', 'defined') }}
+          loop_control:
+            label: "{{ item.item }}"
+          register: demo_keys_ended
+          until: demo_keys_ended is finished
+          retries: "{{ demo_keys_keygen_timeout | int // 10 + 1 }}"
+          delay: 10
+          failed_when: false
+          no_log: "{{ demo_keys_no_log }}"
+
+        - name: Delete each keygen run's async job result, which holds its keys
+          ansible.builtin.async_status:
+            jid: "{{ item.ansible_job_id }}"
+            mode: cleanup
+          loop: >-
+            {{ demo_keys_jobs.results | default([])
+              | selectattr('ansible_job_id', 'defined') }}
+          loop_control:
+            label: "{{ item.item }}"
+          no_log: "{{ demo_keys_no_log }}"
+
+    - name: Read the keys from keygen's output
+      ansible.builtin.set_fact:
+        demo_keys_found:
+          install_edge_id: >-
+            {{ demo_keys_output.edge
+              | regex_findall('^ID=([0-9a-f]+)$', multiline=True)
+              | first | default('') }}
+          install_edge_signing_key: >-
+            {{ demo_keys_output.edge
+              | regex_findall('^SECRET_KEY=([0-9a-f]+)$', multiline=True)
+              | first | default('') }}
+          install_token_signing_key: >-
+            {{ demo_keys_output.token
+              | regex_findall('^SECRET_KEY=([0-9a-f]+)$', multiline=True)
+              | first | default('') }}
+          install_token_public_key: >-
+            {{ demo_keys_output.token
+              | regex_findall('^PUBLIC_KEY=([0-9a-f]+)$', multiline=True)
+              | first | default('') }}
+      vars:
+        demo_keys_output: >-
+          {{ dict(demo_keys_runs.results | map(attribute='item.item')
+            | zip(demo_keys_runs.results | map(attribute='stdout', default=''))) }}
+      no_log: "{{ demo_keys_no_log }}"
+
+    - name: Fail when keygen printed no value for a key the install needs
+      ansible.builtin.fail:
+        msg: >-
+          keygen's output holds no value for
+          {{ demo_keys_missing | join(', ') }}. To see its output, run the
+          create once on your machine with -e sead_node_no_log=false.
+      vars:
+        demo_keys_missing: >-
+          {{ demo_keys_found | dict2items | rejectattr('value')
+            | map(attribute='key') | list }}
+      when: demo_keys_missing | length > 0
+
+    # The install role reads the keys from its own install_ variables, which
+    # no demo_keys_ name can set. This exception goes if install takes its
+    # keys another way.
+    - name: Set the keys for the install role  # noqa: var-naming[no-role-prefix]
+      ansible.builtin.set_fact:
+        install_edge_id: "{{ demo_keys_found.install_edge_id }}"
+        install_edge_signing_key: "{{ demo_keys_found.install_edge_signing_key }}"
+        install_token_signing_key: "{{ demo_keys_found.install_token_signing_key }}"
+        install_token_public_key: "{{ demo_keys_found.install_token_public_key }}"
+      no_log: "{{ demo_keys_no_log }}"

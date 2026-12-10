@@ -62,6 +62,17 @@
         "# renovate: datasource=(?<datasource>deb) depName=(?<depName>\\S+)\\n\\s*(?:docker_\\w+_version|default): (?<currentValue>\\S+)"
       ],
       "registryUrlTemplate": "https://download.docker.com/linux/ubuntu?suite=resolute&components=stable&binaryArch=amd64"
+    },
+    {
+      "customType": "regex",
+      "description": "The keygen image, which the demo_keys role pins by tag and digest in its defaults and its argument specs, each under a `# renovate:` comment",
+      "managerFilePatterns": [
+        "/^roles/demo_keys/defaults/main\\.yml$/",
+        "/^roles/demo_keys/meta/argument_specs\\.yml$/"
+      ],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>docker) depName=(?<depName>\\S+)\\n\\s*(?:demo_keys_keygen_image|default): >-\\n\\s*[^:\\s]+:(?<currentValue>[^@\\s]+)@(?<currentDigest>sha256:[0-9a-f]{64})"
+      ]
     }
   ],
   "customDatasources": {

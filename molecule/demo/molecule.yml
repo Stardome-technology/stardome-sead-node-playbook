@@ -1,0 +1,65 @@
+---
+# The demo scenario. Every other setting comes from
+# .config/molecule/config.yml. The inventory is a demo's, as an integrator's
+# would be: what the site, install and remove playbooks require, the org
+# marked as a demo org, and no edge or token key, since each create generates
+# its own. The org's ID is a fixed fake: the demo stops before enrollment, the
+# first step that needs the org's keys, so the scenario needs no CI secret.
+#
+# SEAD's keygen takes longer than CI's job allows for one key, so the
+# inventory points demo_keys_keygen_command at files/keygen.sh, which prints
+# fresh random keys in keygen's output format. The gateway's secrets are fixed
+# fakes, its TLS pair is the gateway_tls scenario's first test pair, and
+# pin-service gets an IPFS endpoint that resolves nowhere, so the scenario
+# never reaches the production one. The firewall filters the interface that
+# the controller reaches the VM on, as the firewall scenario's inventory does.
+#
+# Each create generates new keys, so a second converge is never unchanged:
+# the sequence leaves out idempotence and check, and verify runs the create
+# again to show that the keys differ.
+scenario:
+  name: demo
+  test_sequence:
+    - destroy
+    - create
+    - prepare
+    - converge
+    - verify
+    - destroy
+
+provisioner:
+  inventory:
+    group_vars:
+      all:
+        directories_key_dir: /opt/stardome-sead/keys
+        firewall_external_interfaces: >-
+          {{ ansible_facts.interfaces
+            | map('regex_replace', '-', '_')
+            | map('extract', ansible_facts)
+            | selectattr('ipv4', 'defined')
+            | selectattr('ipv4.address', 'eq', ansible_host)
+            | map(attribute='device') | list }}
+        gateway_tls_stack_dir: /opt/stardome-sead
+        gateway_tls_cert: >-
+          {{ lookup('ansible.builtin.file',
+            lookup('ansible.builtin.env', 'MOLECULE_SCENARIO_DIRECTORY')
+            ~ '/../gateway_tls/files/first.crt') }}
+        gateway_tls_key: >-
+          {{ lookup('ansible.builtin.file',
+            lookup('ansible.builtin.env', 'MOLECULE_SCENARIO_DIRECTORY')
+            ~ '/../gateway_tls/files/first.key') }}
+        install_stack_dir: /opt/stardome-sead
+        install_key_dir: /opt/stardome-sead/keys
+        install_ipfs_api_base_url: https://ipfs.invalid
+        install_org_id: "{{ '0de0' * 16 }}"
+        install_gossip_advertise: /ip4/192.0.2.10/tcp/31002
+        install_sead_auth_secret: "{{ '5ead0a17' * 8 }}"
+        install_gateway_metrics_token: "{{ '3e7c5701' * 8 }}"
+        remove_stack_dir: /opt/stardome-sead
+        remove_key_dir: /opt/stardome-sead/keys
+        remove_demo_org: true
+        demo_keys_keygen_command:
+          - sh
+          - >-
+            {{ lookup('ansible.builtin.env', 'MOLECULE_SCENARIO_DIRECTORY')
+            }}/files/keygen.sh

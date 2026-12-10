@@ -1,0 +1,30 @@
+---
+# Checks that the second create generated new keys: its edge ID, which
+# keygen derives from the edge's public key, its edge signing key, and its
+# token key pair each differ from the first create's, and none is empty.
+# Reads verify_demo_keys.
+- name: Record the fresh keys check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_demo_none:
+      edge_id: ""
+      edge_signing_key: ""
+      token_signing_key: ""
+      token_public_key: ""
+    verify_demo_names: "{{ verify_demo_none.keys() | list }}"
+    verify_demo_first: >-
+      {{ verify_demo_keys.first | default(verify_demo_none) }}
+    verify_demo_second: >-
+      {{ verify_demo_keys.second | default(verify_demo_none) }}
+    verify_demo_pairs: >-
+      {{ verify_demo_names | map('extract', verify_demo_first)
+        | zip(verify_demo_names | map('extract', verify_demo_second)) | list }}
+    verify_check: >-
+      The second create's edge ID, edge signing key and token key pair each
+      differ from the first create's; first edge ID:
+      {{ verify_demo_first.edge_id or 'none' }}, second:
+      {{ verify_demo_second.edge_id or 'none' }}
+    verify_ok: >-
+      {{ verify_demo_pairs | flatten | select | list | length == 8
+        and verify_demo_pairs | map('unique') | map('length')
+          | select('eq', 1) | list | length == 0 }}

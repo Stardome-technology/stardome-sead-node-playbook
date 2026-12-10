@@ -1,0 +1,29 @@
+---
+# Checks that the create that verify_demo_create names succeeded, by
+# verify_demo_rc, its exit code, and that the demo runs as a node before
+# enrollment does: each service with a health check is
+# healthy, gossip-node, which has none, is running, and edge-service, which
+# starts only once the edge is enrolled, was never created. Reads the stack's
+# containers with the install scenario's helper.
+- name: Read the stack's containers
+  ansible.builtin.include_tasks: ../../install/verify/containers.yml
+
+- name: Record the stack's health check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_demo_healthy: [sead-core, pin-service, source-data-service, gateway]
+    verify_check: >-
+      The {{ verify_demo_create }} demo create command succeeds, every service
+      but edge-service is healthy, gossip-node, which has no health check, is
+      running, and edge-service was never created; exit code:
+      {{ verify_demo_rc }}
+    verify_ok: >-
+      {{ verify_demo_rc | int == 0
+        and verify_demo_healthy
+          | select('in', verify_install_containers)
+          | map('extract', verify_install_containers)
+          | map(attribute='State.Health.Status', default='')
+          | select('equalto', 'healthy') | list | length == 4
+        and (verify_install_containers['gossip-node'] | default({})).State.Status
+          | default('') == 'running'
+        and 'edge-service' not in verify_install_containers }}

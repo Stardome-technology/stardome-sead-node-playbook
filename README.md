@@ -91,6 +91,43 @@ AWX installs the collection when the repository lists it in
 `collections/requirements.yml`, in the same form as `requirements.yml` in
 [Private inventory](#private-inventory).
 
+## Demo
+
+To create a demo node on a fresh host in one run, run the `demo_create`
+playbook:
+
+```sh
+ansible-playbook -i inventory.yml stardome.sead_node.demo_create
+```
+
+The playbook runs the `site` playbook, then the [`demo_keys`](#demo_keys)
+role, which generates a new edge signing key and a new token key pair, then
+the `install` role with those keys. Each run generates new keys and never
+reuses an earlier run's. The demo stops before enrollment: every service but
+edge-service runs. To go further, enroll the org and the edge by hand, as step
+7 in [`install`](#install) describes.
+
+The demo needs:
+
+- Docker on the machine that runs the playbook, since the `demo_keys` role
+  runs SEAD's keygen there in a container. Each create runs keygen twice, both
+  runs at once, and one run takes about 13 minutes on a recent laptop.
+- An inventory that sets what the `site`, `install` and `remove` playbooks
+  require, and sets `remove_demo_org: true`. It leaves out
+  `install_edge_id`, `install_edge_signing_key`, `install_token_signing_key`
+  and `install_token_public_key`, which the `demo_keys` role sets. The role
+  fails, naming the variable, if the inventory sets either signing key.
+
+To remove the demo, run the `remove` playbook on the demo's host alone:
+
+```sh
+ansible-playbook -i inventory.yml --limit <host> stardome.sead_node.remove
+```
+
+With `remove_demo_org: true`, the `remove` role deletes the node without
+waiting for the edge's revocation, since no peer needs to revoke a demo's
+edge. Set `remove_demo_org` only in an inventory for a demo org.
+
 ## Roles
 
 ### `directories`
@@ -591,6 +628,22 @@ You must set `remove_stack_dir`, the same path as `install_stack_dir`, and
 `remove_key_dir`, the same path as `install_key_dir`. The role reads no
 secret. For the other variables, see
 [`roles/remove/meta/argument_specs.yml`](roles/remove/meta/argument_specs.yml).
+
+### `demo_keys`
+
+Generates a demo edge's keys for the `demo_create` playbook, which runs the
+role before the `install` role. The `site` playbook doesn't run it. The role
+runs SEAD's keygen twice at once on the machine that runs the playbook, from
+the image that `demo_keys_keygen_image` pins by its digest. One run makes a
+new edge signing key and the other a new token key pair. The role then sets
+`install_edge_id`, `install_edge_signing_key`, `install_token_signing_key` and
+`install_token_public_key` for the `install` role. Whether the keygen runs
+succeed or fail, the role deletes the results that Ansible keeps of each run,
+which hold the keys.
+
+The role has no variable you must set, and reads no secret. For its
+variables, see
+[`roles/demo_keys/meta/argument_specs.yml`](roles/demo_keys/meta/argument_specs.yml).
 
 ## Variables
 

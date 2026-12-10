@@ -1,0 +1,56 @@
+---
+# Runs one of the collection's playbooks by the README's command,
+# ansible-playbook -i <inventory> stardome.sead_node.<playbook>, against the
+# scenario's inventory, on the controller. Molecule doesn't install the
+# collection it runs in, so the ephemeral directory gets a link to the working
+# tree as stardome.sead_node, which the run finds first. Takes run_playbook,
+# the playbook's name, and optionally run_args, more arguments, and
+# run_no_log, true to hide the run's output. Registers run_result and never
+# fails, so the caller decides what a failed run means.
+- name: Name the ephemeral collections directory
+  ansible.builtin.set_fact:
+    run_collections: >-
+      {{ lookup('ansible.builtin.env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}/collections
+
+- name: Make the ephemeral collections directory for stardome
+  ansible.builtin.file:
+    path: "{{ run_collections }}/ansible_collections/stardome"
+    state: directory
+    mode: "0755"
+  delegate_to: localhost
+  become: false
+  run_once: true
+
+- name: Link the working tree as the collection stardome.sead_node
+  ansible.builtin.file:
+    src: "{{ lookup('ansible.builtin.env', 'MOLECULE_PROJECT_DIRECTORY') }}"
+    dest: "{{ run_collections }}/ansible_collections/stardome/sead_node"
+    state: link
+  delegate_to: localhost
+  become: false
+  run_once: true
+
+- name: Run the playbook stardome.sead_node.{{ run_playbook }}
+  # No module runs a playbook, so ansible-playbook runs it.
+  ansible.builtin.command:
+    argv: >-
+      {{ ['ansible-playbook', '--inventory',
+          lookup('ansible.builtin.env', 'MOLECULE_INVENTORY_FILE')]
+        + run_args | default([])
+        + ['stardome.sead_node.' ~ run_playbook] }}
+  # Molecule forces colour, which would split the output's lines with escape
+  # codes.
+  environment:
+    ANSIBLE_COLLECTIONS_PATH: >-
+      {{ ([run_collections]
+        + (lookup('ansible.builtin.env', 'ANSIBLE_COLLECTIONS_PATH',
+          default='') | split(':') | select | list)) | join(':') }}
+    ANSIBLE_FORCE_COLOR: "0"
+    ANSIBLE_NOCOLOR: "1"
+  delegate_to: localhost
+  become: false
+  run_once: true
+  register: run_result
+  changed_when: true
+  failed_when: false
+  no_log: "{{ run_no_log | default(false) }}"

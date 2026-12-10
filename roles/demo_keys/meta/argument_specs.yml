@@ -1,0 +1,42 @@
+---
+argument_specs:
+  main:
+    short_description: Generate a demo edge's keys on the controller
+    description:
+      - Generates a new edge signing key and a new token signing key pair
+        with SEAD's keygen, OID C(0x12), running the two keygen runs at once
+        on the controller, and sets C(install_edge_id),
+        C(install_edge_signing_key), C(install_token_signing_key) and
+        C(install_token_public_key) for the C(install) role that runs after
+        it.
+      - It fails, naming the variable, when the inventory sets
+        C(install_edge_signing_key) or C(install_token_signing_key), so a
+        demo create never installs a key it didn't generate.
+      - It deletes the controller's async job results, which hold what each
+        keygen run printed, whether the runs succeed or fail.
+    options:
+      demo_keys_keygen_image:
+        type: str
+        # renovate: datasource=docker depName=ghcr.io/stardome-technology/stardome-sead/keygen
+        default: >-
+          ghcr.io/stardome-technology/stardome-sead/keygen:1.4.0@sha256:d2a4ebfc35bf19e4830c7428cc15a69946039e5477f57a707d9b14893f0f1901
+        description:
+          - The keygen image, pinned by its digest.
+      demo_keys_keygen_command:
+        type: list
+        elements: str
+        default: [docker, run, --rm, "{{ demo_keys_keygen_image }}"]
+        description:
+          - The command that runs keygen on the controller. The role appends
+            C(--label) and C(--oid 0x12).
+      demo_keys_keygen_timeout:
+        type: int
+        default: 3600
+        description:
+          - How many seconds each keygen run may take.
+      demo_keys_no_log:
+        type: bool
+        default: true
+        description:
+          - Whether tasks that handle a key hide their output. Set it to
+            false only as an extra variable for one troubleshooting run.

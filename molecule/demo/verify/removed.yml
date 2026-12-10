@@ -1,0 +1,39 @@
+---
+# Checks that the demo remove, the README's one command, succeeded and left
+# none of what the first create installed: verify_demo_before, read before
+# the remove, holds containers, volumes and key files, and verify_remove_state,
+# read after it, holds none, nor does the key-file directory, which holds only
+# the node's key files on a demo VM. Reads run_result from the remove's run.
+- name: List the key-file directory
+  ansible.builtin.find:
+    paths: "{{ install_key_dir }}"
+    file_type: any
+    hidden: true
+  register: verify_demo_key_dir
+
+- name: Record the removal check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_demo_volumes: >-
+      {{ verify_demo_before.volumes | length
+        + (1 if verify_demo_before.edge_data else 0) }}
+    verify_demo_had: >-
+      {{ verify_demo_before.containers | length }} containers,
+      {{ verify_demo_volumes }} volumes and
+      {{ verify_demo_before.files | length }} key files
+    verify_demo_left: >-
+      {{ verify_remove_state.containers + verify_remove_state.volumes
+        + (['stardome-sead_edge_data'] if verify_remove_state.edge_data else [])
+        + (verify_remove_state.files
+          + verify_demo_key_dir.files | map(attribute='path') | list)
+          | unique | sort }}
+    verify_check: >-
+      The demo remove command succeeds and leaves none of the first create's
+      {{ verify_demo_had }}; exit code: {{ run_result.rc | default('none') }};
+      left: {{ verify_demo_left | join(', ') or 'nothing' }}
+    verify_ok: >-
+      {{ run_result.rc | default(1) == 0
+        and verify_demo_before.containers | length > 0
+        and verify_demo_before.edge_data
+        and verify_demo_before.files | length > 0
+        and verify_demo_left | length == 0 }}
