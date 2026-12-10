@@ -128,6 +128,28 @@
     update_cache: true
     install_recommends: false
 
+# The rollback's own tasks change the node: the pull, the restore and the
+# install. command doesn't run in check mode, whether --check or the task
+# keyword sets it, so the run reports the pending rollback there and stops
+# before them.
+- name: Probe whether the run is in check mode
+  ansible.builtin.command:
+    argv: ["true"]
+  register: __rollback_probe
+  changed_when: false
+
+- name: Report the pending rollback in check mode
+  ansible.builtin.debug:
+    msg: >-
+      A rollback to stardome-sead {{ __rollback_ref }} from
+      {{ __rollback_backup }} is pending. Check mode stops before the pull.
+  changed_when: true
+  when: __rollback_probe is skipped
+
+- name: Stop in check mode
+  ansible.builtin.meta: end_role
+  when: __rollback_probe is skipped
+
 # Pulled while the stack still runs, so a registry or network failure shows
 # before any service stops. No module of ansible-core pulls an image, so
 # docker runs.
