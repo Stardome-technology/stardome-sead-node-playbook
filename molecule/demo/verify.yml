@@ -1,0 +1,96 @@
+---
+# Runs each check and records its result, then asserts every result at the
+# end, so one run reports each failed check with its own message instead of
+# stopping at the first. The first checks read the demo as the converge's
+# create left it. Then the demo is removed and created again by the README's
+# two commands, as an operator would, and the second create's keys are
+# compared with the first's. The secret check runs last, since its create
+# fails before the install. Verify loads no role, so it reads no role
+# default: the Compose project name and gossip-node's identity key are the
+# defaults the inventory leaves. It runs as root, since only root and the
+# containers' user can read the key files.
+- name: Verify
+  hosts: all
+  gather_facts: false
+  become: true
+  vars:
+    install_compose_project_name: stardome-sead
+    verify_demo_gossip_key: /var/lib/sead/gossip-keys/gossip-identity.key
+    verify_demo_fakes:
+      - "{{ 'c0ffee06' * 644 }}c0"
+      - "{{ 'c0ffee07' * 644 }}c0"
+    verify_remove_node_files:
+      - "{{ install_key_dir }}/edge_signing_key.hex"
+      - "{{ install_key_dir }}/token_signing_key.hex"
+      - "{{ install_key_dir }}/token_public_key.hex"
+      - "{{ verify_demo_gossip_key }}"
+  tasks:
+    - name: After the first create, every service but edge-service is healthy
+      ansible.builtin.include_tasks: verify/healthy.yml
+      vars:
+        verify_demo_create: first
+        verify_demo_rc: 0
+
+    - name: Read the first create's keys
+      ansible.builtin.include_tasks: verify/keys.yml
+      vars:
+        verify_demo_create: first
+
+    - name: With an edge signing key in the inventory, the create fails naming it
+      ansible.builtin.include_tasks: verify/refused.yml
+      vars:
+        verify_demo_refused: install_edge_signing_key
+
+    - name: With a token signing key in the inventory, the create fails naming it
+      ansible.builtin.include_tasks: verify/refused.yml
+      vars:
+        verify_demo_refused: install_token_signing_key
+
+    - name: Read what the demo holds before the remove
+      ansible.builtin.include_tasks: ../remove/verify/state.yml
+
+    - name: Keep what the demo holds before the remove
+      ansible.builtin.set_fact:
+        verify_demo_before: "{{ verify_remove_state }}"
+
+    - name: Remove the demo
+      ansible.builtin.include_tasks: tasks/run.yml
+      vars:
+        run_playbook: remove
+
+    - name: Read what the demo holds after the remove
+      ansible.builtin.include_tasks: ../remove/verify/state.yml
+
+    - name: The demo remove leaves no container, volume or key file of the demo
+      ansible.builtin.include_tasks: verify/removed.yml
+
+    - name: Create the demo again
+      ansible.builtin.include_tasks: tasks/run.yml
+      vars:
+        run_playbook: demo_create
+
+    - name: After the second create, every service but edge-service is healthy
+      ansible.builtin.include_tasks: verify/healthy.yml
+      vars:
+        verify_demo_create: second
+        verify_demo_rc: "{{ run_result.rc }}"
+
+    - name: Read the second create's keys
+      ansible.builtin.include_tasks: verify/keys.yml
+      vars:
+        verify_demo_create: second
+
+    - name: The second create's keys differ from the first's
+      ansible.builtin.include_tasks: verify/differ.yml
+
+    - name: A verbose create whose keygen run fails never leaks a key
+      ansible.builtin.include_tasks: verify/secret.yml
+
+    - name: Every check holds
+      ansible.builtin.assert:
+        that: item.ok
+        fail_msg: "Failed: {{ item.check }}"
+        quiet: true
+      loop: "{{ verify_results }}"
+      loop_control:
+        label: "{{ item.check }}"

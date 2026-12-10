@@ -1,0 +1,42 @@
+---
+# Checks that the demo_keys role refuses a signing key the inventory sets,
+# naming it, so a create never installs a key it didn't generate. Runs the
+# role with a fake key in the variable that verify_demo_refused names and
+# none in the other, and with a keygen command that fails if the role runs
+# it, so only the refusal's own message passes.
+- name: Run the role with a key in {{ verify_demo_refused }}
+  # The keys are the inventory's install_ variables, which the role reads
+  # but doesn't own, so they're set on the block.
+  vars:
+    install_edge_signing_key: >-
+      {{ 'ab' * 32 if verify_demo_refused == 'install_edge_signing_key' else '' }}
+    install_token_signing_key: >-
+      {{ 'ab' * 32 if verify_demo_refused == 'install_token_signing_key' else '' }}
+  block:
+    - name: Run the demo_keys role
+      ansible.builtin.include_role:
+        name: demo_keys
+      vars:
+        demo_keys_keygen_command: ["false"]
+
+    - name: Record that the role didn't fail
+      ansible.builtin.set_fact:
+        verify_demo_refusal: ""
+  rescue:
+    - name: Keep the role's failure message
+      ansible.builtin.set_fact:
+        verify_demo_refusal: "{{ ansible_failed_result.msg | default('') }}"
+
+- name: Record the refusal check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_demo_other: >-
+      {{ (['install_edge_signing_key', 'install_token_signing_key']
+        | reject('eq', verify_demo_refused) | list)[0] }}
+    verify_check: >-
+      With {{ verify_demo_refused }} set in the inventory, the create fails
+      naming it, and only it; message:
+      {{ verify_demo_refusal or 'none, the role did not fail' }}
+    verify_ok: >-
+      {{ verify_demo_refused in verify_demo_refusal
+        and verify_demo_other not in verify_demo_refusal }}

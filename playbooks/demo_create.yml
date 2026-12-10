@@ -1,0 +1,12 @@
+---
+# Creates a demo node on a fresh host in one run: the site playbook prepares
+# the host, then each create generates the edge's keys anew on the
+# controller.
+- name: Prepare the host
+  ansible.builtin.import_playbook: site.yml
+
+- name: Generate the demo edge's keys
+  hosts: all
+  become: true
+  roles:
+    - role: stardome.sead_node.demo_keys

@@ -1,0 +1,17 @@
+---
+# Creates the demo on the fresh VM by the README's one command, which runs the
+# demo_create playbook: the site playbook's host preparation, then the demo's
+# keys and the install. The run's output is printed only when it fails.
+- name: Converge
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Create the demo
+      ansible.builtin.include_tasks: tasks/run.yml
+      vars:
+        run_playbook: demo_create
+
+    - name: Fail when the demo create failed, with its output
+      ansible.builtin.fail:
+        msg: "{{ run_result.stdout_lines + run_result.stderr_lines }}"
+      when: run_result.rc != 0
