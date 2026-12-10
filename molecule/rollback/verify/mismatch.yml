@@ -1,0 +1,153 @@
+---
+# Checks that the role refuses to roll back when the inventory's ref doesn't
+# give back the images the node ran before the update, and changes nothing:
+# the Compose files, the containers and the rows stay as they were. Two runs
+# alter the update's backup, which the check puts back after them: in the
+# first, pre-update-images names another sead-core digest than the ref's
+# Compose files resolve to; in the second, the backup's copy of
+# compose.production.yaml and pre-update-images agree on that other digest,
+# so only the ref's Compose files differ from those the node ran. The
+# converge's run, from the backup as the update wrote it, is its positive
+# control. A dynamic include passes neither ignore_errors nor register to the
+# role's tasks, so rescue catches the failure and keeps its message.
+- name: Read the backup's files the runs alter
+  ansible.builtin.slurp:
+    path: "{{ verify_rollback_backup }}/{{ item }}"
+  register: verify_rollback_mismatch_read
+  loop: [pre-update-images, pre-update-compose.production.yaml]
+
+- name: Keep the backup's files as the update wrote them
+  ansible.builtin.set_fact:
+    verify_rollback_mismatch_original: >-
+      {{ dict(verify_rollback_mismatch_read.results | map(attribute='item')
+        | zip(verify_rollback_mismatch_read.results | map(attribute='content')
+          | map('b64decode'))) }}
+    verify_rollback_mismatch_pattern: '(sead-core:[^@\s]+@sha256:)[0-9a-f]{64}'
+    verify_rollback_mismatch_other: "{{ '0' * 64 }}"
+    verify_rollback_mismatch_msgs: []
+    verify_rollback_mismatch_same: []
+
+- name: Make a rollback pending
+  ansible.builtin.include_tasks: pending.yml
+  vars:
+    verify_rollback_pending: "{{ verify_rollback_new }}"
+
+- name: Read the state before the first run
+  ansible.builtin.include_tasks: state.yml
+
+- name: Keep the state before the first run
+  ansible.builtin.set_fact:
+    verify_rollback_mismatch_before: "{{ verify_rollback_state }}"
+
+- name: Run the role with pre-update-images altered
+  block:
+    - name: Make the backup's pre-update-images name another sead-core digest
+      ansible.builtin.copy:
+        content: >-
+          {{ verify_rollback_mismatch_original[item]
+            | regex_replace(verify_rollback_mismatch_pattern,
+              '\g<1>' ~ verify_rollback_mismatch_other) }}
+        dest: "{{ verify_rollback_backup }}/{{ item }}"
+        owner: root
+        group: root
+        mode: "0644"
+      loop: [pre-update-images]
+
+    - name: Run the role from the backup with pre-update-images altered
+      ansible.builtin.include_role:
+        name: rollback
+
+    - name: Keep that the first run didn't fail
+      ansible.builtin.set_fact:
+        verify_rollback_mismatch_msgs: "{{ verify_rollback_mismatch_msgs + [''] }}"
+  rescue:
+    - name: Keep the first run's failure message
+      ansible.builtin.set_fact:
+        verify_rollback_mismatch_msgs: >-
+          {{ verify_rollback_mismatch_msgs
+            + [ansible_failed_result.msg | default('failed with no message')] }}
+  always:
+    - name: Put the backup's pre-update-images back as the update wrote them
+      ansible.builtin.copy:
+        content: "{{ verify_rollback_mismatch_original[item] }}"
+        dest: "{{ verify_rollback_backup }}/{{ item }}"
+        owner: root
+        group: root
+        mode: "0644"
+      loop: [pre-update-images]
+
+- name: Read the state after the first run
+  ansible.builtin.include_tasks: state.yml
+
+- name: Keep whether the first run left the state as it was
+  ansible.builtin.set_fact:
+    verify_rollback_mismatch_same: >-
+      {{ verify_rollback_mismatch_same
+        + [verify_rollback_state == verify_rollback_mismatch_before] }}
+
+- name: Read the state before the second run
+  ansible.builtin.include_tasks: state.yml
+
+- name: Keep the state before the second run
+  ansible.builtin.set_fact:
+    verify_rollback_mismatch_before: "{{ verify_rollback_state }}"
+
+- name: Run the role with pre-update-images and the Compose file altered
+  block:
+    - name: Make both backup files name another sead-core digest
+      ansible.builtin.copy:
+        content: >-
+          {{ verify_rollback_mismatch_original[item]
+            | regex_replace(verify_rollback_mismatch_pattern,
+              '\g<1>' ~ verify_rollback_mismatch_other) }}
+        dest: "{{ verify_rollback_backup }}/{{ item }}"
+        owner: root
+        group: root
+        mode: "0644"
+      loop: [pre-update-images, pre-update-compose.production.yaml]
+
+    - name: Run the role from the backup with both files altered
+      ansible.builtin.include_role:
+        name: rollback
+
+    - name: Keep that the second run didn't fail
+      ansible.builtin.set_fact:
+        verify_rollback_mismatch_msgs: "{{ verify_rollback_mismatch_msgs + [''] }}"
+  rescue:
+    - name: Keep the second run's failure message
+      ansible.builtin.set_fact:
+        verify_rollback_mismatch_msgs: >-
+          {{ verify_rollback_mismatch_msgs
+            + [ansible_failed_result.msg | default('failed with no message')] }}
+  always:
+    - name: Put both backup files back as the update wrote them
+      ansible.builtin.copy:
+        content: "{{ verify_rollback_mismatch_original[item] }}"
+        dest: "{{ verify_rollback_backup }}/{{ item }}"
+        owner: root
+        group: root
+        mode: "0644"
+      loop: [pre-update-images, pre-update-compose.production.yaml]
+
+- name: Read the state after the second run
+  ansible.builtin.include_tasks: state.yml
+
+- name: Keep whether the second run left the state as it was
+  ansible.builtin.set_fact:
+    verify_rollback_mismatch_same: >-
+      {{ verify_rollback_mismatch_same
+        + [verify_rollback_state == verify_rollback_mismatch_before] }}
+
+- name: Record the image mismatch check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_check: >-
+      When pre-update-images names another sead-core digest, and when the
+      backup's compose.production.yaml does too, the role fails naming
+      pre-update-images and the backup and leaves the Compose files, the
+      containers and the rows as they were
+    verify_ok: >-
+      {{ verify_rollback_mismatch_msgs
+          | select('search', 'pre-update-images')
+          | select('search', verify_rollback_backup) | list | length == 2
+        and verify_rollback_mismatch_same == [true, true] }}

@@ -1,0 +1,71 @@
+---
+# Checks that the role refuses a backup that lacks a file the rollback reads,
+# and changes nothing: the Compose files, the containers and the rows stay as
+# they were. A backup newer than the update's, which the role picks first,
+# records the inventory's ref and holds no other file. It goes after the
+# check, so the later checks find the update's backup. The converge's run,
+# from a backup that holds every file, is its positive control. A dynamic
+# include passes neither ignore_errors nor register to the role's tasks, so
+# rescue catches the failure and keeps its message.
+- name: Make a rollback pending
+  ansible.builtin.include_tasks: pending.yml
+  vars:
+    verify_rollback_pending: "{{ verify_rollback_new }}"
+
+- name: Create a backup newer than the update's
+  ansible.builtin.file:
+    path: "{{ verify_rollback_newer_backup }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Record the inventory's ref in the newer backup, and nothing else
+  ansible.builtin.copy:
+    content: "{{ install_sead_ref }}\n"
+    dest: "{{ verify_rollback_newer_backup }}/pre-update-commit"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Read the state before the run
+  ansible.builtin.include_tasks: state.yml
+
+- name: Keep the state before the run
+  ansible.builtin.set_fact:
+    verify_rollback_incomplete_before: "{{ verify_rollback_state }}"
+
+- name: Run the role from the incomplete backup
+  block:
+    - name: Run the role with the incomplete backup the newest
+      ansible.builtin.include_role:
+        name: rollback
+
+    - name: Keep that the role didn't fail
+      ansible.builtin.set_fact:
+        verify_rollback_incomplete_msg: ""
+  rescue:
+    - name: Keep the failure's message
+      ansible.builtin.set_fact:
+        verify_rollback_incomplete_msg: >-
+          {{ ansible_failed_result.msg | default('failed with no message') }}
+  always:
+    - name: Delete the incomplete backup
+      ansible.builtin.file:
+        path: "{{ verify_rollback_newer_backup }}"
+        state: absent
+
+- name: Read the state after the run
+  ansible.builtin.include_tasks: state.yml
+
+- name: Record the incomplete backup check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_check: >-
+      From a backup that holds no sead.db, sourcedata.db, row-counts-before or
+      pre-update-images, the role fails naming the backup and sead.db and
+      leaves the Compose files, the containers and the rows as they were
+    verify_ok: >-
+      {{ verify_rollback_incomplete_msg is search(verify_rollback_newer_backup)
+        and verify_rollback_incomplete_msg is search('sead\.db')
+        and verify_rollback_state == verify_rollback_incomplete_before }}

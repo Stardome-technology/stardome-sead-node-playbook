@@ -1,0 +1,99 @@
+---
+# Checks that the token-key cutover refuses only a rollback across it: from
+# edge-service 1.5.0 toward the cutover ref, whose edge-service is 1.4.0, both
+# after the cutover, the role doesn't refuse naming the cutover, and changes
+# nothing. It is the cutover check's positive control. The stack's directory
+# gets the cutover ref's Compose files with edge-service's tag raised to
+# 1.5.0, and a backup newer than the update's records the cutover ref, with
+# stand-ins for the files a rollback reads. The role runs in check mode, so a
+# rollback the cutover lets through stops before it changes the node. The
+# node was installed before the cutover, so its .env lacks the token key's
+# variables, and the role can't resolve the cutover ref's Compose files: the
+# check reads only that the failure, if any, isn't the cutover's. The newer
+# backup goes after the check. apply passes check mode to the role's tasks,
+# since a dynamic include's own keywords reach only the include.
+- name: Make a rollback from edge-service 1.5.0 pending
+  ansible.builtin.include_tasks: pending.yml
+  vars:
+    verify_rollback_pending: "{{ verify_rollback_after_cutover }}"
+
+- name: Create a backup newer than the update's
+  ansible.builtin.file:
+    path: "{{ verify_rollback_newer_backup }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Put the cutover ref and stand-ins in the newer backup
+  ansible.builtin.copy:
+    content: "{{ item.content }}"
+    dest: "{{ verify_rollback_newer_backup }}/{{ item.file }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - file: pre-update-commit
+      content: "{{ verify_rollback_cutover_ref }}\n"
+    - file: pre-update-compose.yaml
+      content: "{{ verify_rollback_cutover['compose.yaml'] }}"
+    - file: pre-update-compose.production.yaml
+      content: "{{ verify_rollback_cutover['compose.production.yaml'] }}"
+    - file: pre-update-images
+      content: "stand-in\n"
+    - file: row-counts-before
+      content: "stand-in\n"
+    - file: sead.db
+      content: "stand-in\n"
+    - file: sourcedata.db
+      content: "stand-in\n"
+  loop_control:
+    label: "{{ item.file }}"
+
+- name: Read the state before the run
+  ansible.builtin.include_tasks: state.yml
+
+- name: Keep the state before the run
+  ansible.builtin.set_fact:
+    verify_rollback_after_cutover_before: "{{ verify_rollback_state }}"
+
+- name: Run the role between two refs after the cutover
+  block:
+    - name: Run the role in check mode toward stardome-sead {{ verify_rollback_cutover_ref }}
+      ansible.builtin.include_role:
+        name: rollback
+        apply:
+          check_mode: true
+      # The rollback role reads the ref to roll back to from the install
+      # role's variable, as the update role does. Goes once the rollback role
+      # takes an input of its own for it.
+      vars:
+        install_sead_ref: "{{ verify_rollback_cutover_ref }}"  # noqa: var-naming[no-role-prefix]
+
+    - name: Keep that the role didn't fail
+      ansible.builtin.set_fact:
+        verify_rollback_after_cutover_msg: ""
+  rescue:
+    - name: Keep the failure's message
+      ansible.builtin.set_fact:
+        verify_rollback_after_cutover_msg: >-
+          {{ ansible_failed_result.msg | default('failed with no message') }}
+  always:
+    - name: Delete the newer backup
+      ansible.builtin.file:
+        path: "{{ verify_rollback_newer_backup }}"
+        state: absent
+
+- name: Read the state after the run
+  ansible.builtin.include_tasks: state.yml
+
+- name: Record the after-cutover check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_check: >-
+      From edge-service 1.5.0 toward edge-service 1.4.0, both after the
+      token-key cutover, the role doesn't refuse naming the cutover, and
+      leaves the Compose files, the containers and the rows as they were
+    verify_ok: >-
+      {{ verify_rollback_after_cutover_msg is not search('token-key cutover')
+        and verify_rollback_state == verify_rollback_after_cutover_before }}

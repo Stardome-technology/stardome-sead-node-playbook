@@ -1,12 +1,13 @@
 ---
-# Counts every table's rows in sead.db and sourcedata.db as the instance holds
-# them now into verify_rollback_live, a dict from "<database> <table>" to the
+# Counts every table's rows in sead.db, sourcedata.db and the converge's
+# stand-in pin-service.db as the instance holds them now into
+# verify_rollback_live, a dict from "<database> <table>" to the
 # table's rows. A database that can't be read leaves its tables out, so the
 # checks that read them fail.
 #
 # No module of ansible-core reads an SQLite database, so Python does, and
 # opens each database read-only.
-- name: Count every table's rows in sead.db and sourcedata.db
+- name: Count every table's rows in sead.db, sourcedata.db and pin-service.db
   ansible.builtin.command:
     argv:
       - python3
@@ -23,6 +24,7 @@
             db.close()
       - "{{ verify_rollback_volumes }}/stardome-sead_sead_core_data/_data/sead.db"
       - "{{ verify_rollback_volumes }}/stardome-sead_sourcedata_data/_data/sourcedata.db"
+      - "{{ verify_rollback_volumes }}/stardome-sead_pin_data/_data/pin-service.db"
   register: verify_rollback_live_read
   changed_when: false
   failed_when: false

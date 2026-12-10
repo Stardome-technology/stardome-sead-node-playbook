@@ -9,7 +9,10 @@
 # table of sead.db and one of sourcedata.db that no service reads at startup.
 # A fresh node that isn't enrolled has no edge.db, so the converge writes a
 # stand-in into the edge_data volume, for the check that the rollback leaves
-# it untouched. Python's sqlite3 module writes them.
+# it untouched. It has no pin-service.db either, since pin-service creates it
+# on its first pin, so the converge writes a stand-in into the pin_data volume
+# before the update, for the backup to hold and the rollback to restore.
+# Python's sqlite3 module writes them.
 #
 # Only the first converge installs, updates and adds them, behind a marker it
 # writes on the controller once they are in place, so the idempotence and
@@ -85,6 +88,11 @@
                 (x'00', x'00', 'molecule', 'seed', 0),
                 (x'01', x'01', 'molecule', 'seed', 0),
                 (x'02', x'02', 'molecule', 'seed', 0);
+            - db: pin-service.db
+              volume: pin_data
+              sql: >-
+                CREATE TABLE molecule_stand_in (note TEXT);
+                INSERT INTO molecule_stand_in VALUES ('written before the update');
           loop_control:
             label: "{{ item.db }}"
 
@@ -121,6 +129,10 @@
                 INSERT INTO disclosure_audit
                 (payload_hash, requester, scope, outcome, timestamp) VALUES
                 (x'03', x'03', 'molecule', 'after', 0);
+            - db: pin-service.db
+              volume: pin_data
+              sql: >-
+                INSERT INTO molecule_stand_in VALUES ('written after the update');
             - db: edge.db
               volume: edge_data
               sql: >-
