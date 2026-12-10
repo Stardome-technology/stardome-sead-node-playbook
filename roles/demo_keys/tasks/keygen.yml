@@ -1,0 +1,31 @@
+---
+# Runs keygen for the edge key and the token key at once, then waits for both.
+# Included from a block in main.yml, whose always deletes the async job
+# results.
+- name: Start keygen for the edge key and the token key
+  # No module wraps keygen.
+  ansible.builtin.command:
+    argv: "{{ demo_keys_keygen_command + ['--label', item, '--oid', '0x12'] }}"
+  loop: [edge, token]
+  async: "{{ demo_keys_keygen_timeout | int }}"
+  poll: 0
+  register: demo_keys_jobs
+  changed_when: true
+  # With a timeout of 0, async runs keygen at once and its result holds the
+  # keys.
+  no_log: "{{ demo_keys_no_log }}"
+
+# The secret check in molecule/demo/verify/secret.yml matches this task's
+# name in the error excerpt of a failed run, which shows it at column 0 only
+# while the task sits in a file of its own.
+- name: Wait for each keygen run to finish
+  ansible.builtin.async_status:
+    jid: "{{ item.ansible_job_id }}"
+  loop: "{{ demo_keys_jobs.results | selectattr('ansible_job_id', 'defined') }}"
+  loop_control:
+    label: "{{ item.item }}"
+  register: demo_keys_runs
+  until: demo_keys_runs is finished
+  retries: "{{ demo_keys_keygen_timeout | int // 10 }}"
+  delay: 10
+  no_log: "{{ demo_keys_no_log }}"

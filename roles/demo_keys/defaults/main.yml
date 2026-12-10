@@ -1,0 +1,25 @@
+---
+# Generating a demo edge's keys on the controller with SEAD's keygen. Each
+# create generates a new edge signing key and a new token key pair, so the
+# inventory sets neither key.
+
+# The keygen image, pinned by its digest.
+# renovate: datasource=docker depName=ghcr.io/stardome-technology/stardome-sead/keygen
+demo_keys_keygen_image: >-
+  ghcr.io/stardome-technology/stardome-sead/keygen:1.4.0@sha256:d2a4ebfc35bf19e4830c7428cc15a69946039e5477f57a707d9b14893f0f1901
+
+# The command that runs keygen on the controller, which needs Docker. The role
+# appends --label and --oid 0x12.
+demo_keys_keygen_command:
+  - docker
+  - run
+  - --rm
+  - "{{ demo_keys_keygen_image }}"
+
+# How many seconds each keygen run may take. One run takes about 13 minutes on
+# a recent laptop, and the role runs the two at once.
+demo_keys_keygen_timeout: 3600
+
+# Whether tasks that handle a key hide their output. Set it to false only as
+# an extra variable for one troubleshooting run on your machine.
+demo_keys_no_log: "{{ sead_node_no_log | default(true) }}"
