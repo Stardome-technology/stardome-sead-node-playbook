@@ -461,9 +461,10 @@ steps maps to what the role does:
   service to get there, and the role fails if one doesn't. That limit doesn't
   cover pulling the images or creating and starting the containers. SEAD's
   Start section also gives each new volume to `10001` with a helper container
-  before the first `up`. The role doesn't need to: each image that mounts a
-  volume creates its `/data` owned by `10001`, and Docker copies that owner
-  into a volume that is still empty when a container mounts it.
+  before the first `up`. At the default commit, the role doesn't need to: each
+  image that mounts a volume creates its `/data` owned by `10001`, and Docker
+  copies that owner into a volume that is still empty when a container mounts
+  it.
 - Step 7, enroll the org and the edge: you do steps 3a to 3c of the enrollment
   by hand, and seed `edge.db` as the step that brings up edge-service
   describes. Then set `install_edge_authorized` to `true` and run the role

@@ -3,8 +3,8 @@
 # whatever its profile, as docker inspect reports them, into
 # verify_update_containers, a dict from each service's name to its container.
 # The checks that follow read it, so they see the stack as the converge left
-# it, before the enrolled rerun changes it. Each read fails softly, so a stack
-# with no container fails its checks instead of the play.
+# it. Each read fails softly, so a stack with no container fails its checks
+# instead of the play.
 #
 # No module of ansible-core reads Docker's containers, so docker runs.
 - name: List the stack's containers
