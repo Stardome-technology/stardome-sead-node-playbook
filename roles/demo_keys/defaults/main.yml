@@ -3,6 +3,13 @@
 # create generates a new edge signing key and a new token key pair, so the
 # inventory sets neither key.
 
+# Required: the directory, on the machine that runs the playbook, where each
+# create writes the edge's ID, its public key and its token public key,
+# edge_id.hex, edge_public_key.hex and token_public_key.hex, for the org's
+# offline machine to sign the edge authorization and the token-key
+# authorization. The create never writes a secret key there.
+# demo_keys_edge_dir:
+
 # The keygen image, pinned by its digest.
 # renovate: datasource=docker depName=ghcr.io/stardome-technology/stardome-sead/keygen
 demo_keys_keygen_image: >-

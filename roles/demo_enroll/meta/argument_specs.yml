@@ -1,0 +1,63 @@
+---
+argument_specs:
+  main:
+    short_description: Enroll a demo node's edge
+    description:
+      - Posts, from the node to its own gateway, the org genesis again, then
+        the edge authorization, then the token-key authorization, which the
+        org's offline machine signed for the edge the C(demo_create)
+        playbook generated. It reads them on the machine that runs the
+        playbook, from C(org-genesis.hex), C(edge-authorization.hex) and
+        C(token-key-authorization.hex) in C(demo_enroll_envelope_dir).
+      - It fails, naming the envelope and changing nothing more, when
+        sead-core refuses one. It takes an envelope for an org or an edge
+        sead-core already holds as posted, so a rerun posts them again.
+      - It then writes C(COMPOSE_PROFILES='edge') and the full
+        C(GATEWAY_HEALTH_BACKENDS) to the stack's C(.env), as the C(install)
+        role writes them with C(install_edge_authorized) true, and starts the
+        stack, waiting until edge-service is healthy.
+    options:
+      demo_enroll_envelope_dir:
+        type: path
+        required: true
+        description:
+          - The directory, on the machine that runs the playbook, that holds
+            the three signed envelopes, each the hex that C(gen-bootstrap)'s
+            C(--out-file) writes.
+      demo_enroll_events_url:
+        type: str
+        default: https://localhost:30080/events
+        description:
+          - The gateway's events endpoint, which the node reaches on its own
+            host.
+      demo_enroll_validate_certs:
+        type: bool
+        default: false
+        description:
+          - Whether the post checks the gateway's certificate, which doesn't
+            hold the name C(localhost).
+      demo_enroll_stack_dir:
+        type: path
+        default: "{{ install_stack_dir }}"
+        description:
+          - The node stack's directory.
+      demo_enroll_sead_auth_secret:
+        type: str
+        no_log: true
+        default: "{{ install_sead_auth_secret }}"
+        description:
+          - The gateway's auth secret, which each post sends as its bearer
+            token.
+      demo_enroll_wait_timeout:
+        type: int
+        default: 600
+        description:
+          - How many seconds the start waits for every service to become
+            healthy.
+      demo_enroll_no_log:
+        type: bool
+        default: true
+        description:
+          - Whether tasks that handle the gateway's auth secret hide their
+            output. Set it to false only as an extra variable for one
+            troubleshooting run.

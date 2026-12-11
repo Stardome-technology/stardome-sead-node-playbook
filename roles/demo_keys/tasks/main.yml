@@ -57,6 +57,10 @@
             {{ demo_keys_output.edge
               | regex_findall('^ID=([0-9a-f]+)$', multiline=True)
               | first | default('') }}
+          edge_public_key: >-
+            {{ demo_keys_output.edge
+              | regex_findall('^PUBLIC_KEY=([0-9a-f]+)$', multiline=True)
+              | first | default('') }}
           install_edge_signing_key: >-
             {{ demo_keys_output.edge
               | regex_findall('^SECRET_KEY=([0-9a-f]+)$', multiline=True)
@@ -86,6 +90,29 @@
           {{ demo_keys_found | dict2items | rejectattr('value')
             | map(attribute='key') | list }}
       when: demo_keys_missing | length > 0
+
+    # The org's offline machine signs the edge authorization and the token-key
+    # authorization with them. The secret keys stay in memory.
+    - name: Make the directory that keeps the edge's ID and public keys
+      ansible.builtin.file:
+        path: "{{ demo_keys_edge_dir }}"
+        state: directory
+        mode: "0755"
+
+    - name: Keep the edge's ID and public keys
+      ansible.builtin.copy:
+        content: "{{ item.value }}\n"
+        dest: "{{ demo_keys_edge_dir }}/{{ item.file }}"
+        mode: "0644"
+      loop:
+        - file: edge_id.hex
+          value: "{{ demo_keys_found.install_edge_id }}"
+        - file: edge_public_key.hex
+          value: "{{ demo_keys_found.edge_public_key }}"
+        - file: token_public_key.hex
+          value: "{{ demo_keys_found.install_token_public_key }}"
+      loop_control:
+        label: "{{ item.file }}"
 
     # The install role reads the keys from its own install_ variables, which
     # no demo_keys_ name can set. This exception goes if install takes its

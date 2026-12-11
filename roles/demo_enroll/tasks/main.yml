@@ -1,3 +1,42 @@
 ---
-# Empty until the role's tasks exist.
-[]
+# A failed post fails the host, so no later envelope is posted and .env stays
+# as the create left it.
+- name: Post each envelope in order
+  ansible.builtin.include_tasks: post.yml
+  loop: "{{ __demo_enroll_envelopes }}"
+  loop_control:
+    loop_var: __demo_enroll_envelope
+    label: "{{ __demo_enroll_envelope.file }}"
+
+# The same lines the install role's template writes for an authorized edge.
+- name: Turn the edge profile on in .env
+  ansible.builtin.lineinfile:
+    path: "{{ demo_enroll_stack_dir }}/.env"
+    regexp: ^COMPOSE_PROFILES=
+    line: COMPOSE_PROFILES='edge'
+    insertbefore: ^GATEWAY_HEALTH_BACKENDS=
+
+- name: Add edge-service to the gateway's health check in .env
+  ansible.builtin.lineinfile:
+    path: "{{ demo_enroll_stack_dir }}/.env"
+    regexp: ^GATEWAY_HEALTH_BACKENDS=
+    line: GATEWAY_HEALTH_BACKENDS='{{ __demo_enroll_health_backends | join(",") }}'
+
+# up returns once every service is healthy, or running for gossip-node, and
+# fails when one isn't within the timeout. No module of ansible-core manages
+# Docker, so docker runs.
+- name: Start the stack with edge-service
+  ansible.builtin.command:
+    argv:
+      - docker
+      - compose
+      - up
+      - --detach
+      - --wait
+      - --wait-timeout
+      - "{{ demo_enroll_wait_timeout | string }}"
+    chdir: "{{ demo_enroll_stack_dir }}"
+  register: __demo_enroll_up
+  changed_when: >-
+    (__demo_enroll_up.stdout ~ '\n' ~ __demo_enroll_up.stderr)
+    is search('(Created|Started|Recreated)\\s*$', multiline=True)

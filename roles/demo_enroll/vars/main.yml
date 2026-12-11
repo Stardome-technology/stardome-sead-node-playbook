@@ -1,0 +1,15 @@
+---
+# The envelopes the role posts, in the order sead-core needs them: an edge
+# authorization resolves against its org genesis, and a token-key
+# authorization against its edge authorization.
+__demo_enroll_envelopes:
+  - file: org-genesis.hex
+    name: org genesis
+  - file: edge-authorization.hex
+    name: edge authorization
+  - file: token-key-authorization.hex
+    name: token-key authorization
+
+# The backends the gateway's health check reads once the edge is authorized,
+# the install role's __install_health_backends_authorized: keep both the same.
+__demo_enroll_health_backends: [sead-core, edge-service, storage, source-data]

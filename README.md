@@ -103,17 +103,11 @@ ansible-playbook -i inventory.yml stardome.sead_node.demo_create
 The playbook runs the `site` playbook, then the [`demo_keys`](#demo_keys)
 role, which generates a new edge signing key and a new token key pair, then
 the `install` role with those keys. Each run generates new keys and never
-reuses an earlier run's. The demo stops before enrollment: every service but
-edge-service runs. To go further, enroll the org and the edge by hand, as step
-7 in [`install`](#install) describes. A demo created at a commit after SEAD's
-token-key cutover has its token key pair but no
-`token_signing_key_authorization`: issue one on the offline machine that holds
-the org's key with `gen-bootstrap`'s `token-signing-key-authorization`
-subcommand, as step
-[3 of SEAD's replace-lost-node runbook](https://github.com/Stardome-technology/stardome-sead/blob/main/docs/replace-lost-node-runbook.md#3-authorize-the-new-token-key-offline-laptop)
-shows, and see SEAD's
-[Token-key cutover](https://github.com/Stardome-technology/stardome-sead/blob/main/README.md#token-key-cutover-sead_v140)
-for context.
+reuses an earlier run's. The create stops before enrollment: every service but
+edge-service runs. It writes the edge's ID, its public key, and its token
+public key to `edge_id.hex`, `edge_public_key.hex`, and `token_public_key.hex`
+in `demo_keys_edge_dir`, on the machine that runs the playbook, and never
+writes a secret key there.
 
 The demo needs:
 
@@ -121,10 +115,83 @@ The demo needs:
   runs SEAD's keygen there in a container. Each create runs keygen twice, both
   runs at once, and one run takes about 13 minutes on a recent laptop.
 - An inventory that sets what the `site`, `install` and `remove` playbooks
-  require, and sets `remove_demo_org: true`. It leaves out
-  `install_edge_id`, `install_edge_signing_key`, `install_token_signing_key`
-  and `install_token_public_key`, which the `demo_keys` role sets. The role
-  fails, naming the variable, if the inventory sets either signing key.
+  require, sets `remove_demo_org: true`, and sets `demo_keys_edge_dir` and
+  `demo_enroll_envelope_dir`. It leaves out `install_edge_id`,
+  `install_edge_signing_key`, `install_token_signing_key` and
+  `install_token_public_key`, which the `demo_keys` role sets. The role fails,
+  naming the variable, if the inventory sets either signing key.
+
+### Enroll the demo
+
+Each create makes a new edge. To enroll it, sign its edge authorization and
+its token-key authorization on the offline machine that holds the org's key,
+then run the `demo_enroll` playbook:
+
+- Copy `edge_id.hex`, `edge_public_key.hex` and `token_public_key.hex` from
+  `demo_keys_edge_dir` to the offline machine, into the directory that holds
+  the org genesis envelope, `org-genesis.hex`, and the org key's
+  `org-key-index.db`. An envelope's event_id is characters 27 to 90 of its
+  hex.
+
+- Sign the edge authorization, as step
+  [3c of SEAD's README](https://github.com/Stardome-technology/stardome-sead/blob/main/README.md#3c--authorize-the-edge-edgeauthorization)
+  describes:
+
+  ```sh
+  docker run --rm --user "$(id -u):$(id -g)" -v "$(pwd):/data" \
+    ghcr.io/stardome-technology/stardome-sead/gen-bootstrap:1.4.2 \
+    edge-authorization \
+    --org-id <org_id_hex> \
+    --org-signing-key <org_secret_key_hex> \
+    --org-public-key <org_public_key_hex> \
+    --genesis-event-id "$(cut -c 27-90 org-genesis.hex)" \
+    --edge-id "$(cat edge_id.hex)" \
+    --edge-pk "$(cat edge_public_key.hex)" \
+    --key-index-db /data/org-key-index.db \
+    --out-file /data/edge-authorization.hex
+  ```
+
+- Once that command has exited, sign the token-key authorization, as step
+  [3 of SEAD's replace-lost-node runbook](https://github.com/Stardome-technology/stardome-sead/blob/main/docs/replace-lost-node-runbook.md#3-authorize-the-new-token-key-offline-laptop)
+  describes:
+
+  ```sh
+  docker run --rm --user "$(id -u):$(id -g)" -v "$(pwd):/data" \
+    ghcr.io/stardome-technology/stardome-sead/gen-bootstrap:1.4.2 \
+    token-signing-key-authorization \
+    --org-id <org_id_hex> \
+    --org-signing-key <org_secret_key_hex> \
+    --org-public-key <org_public_key_hex> \
+    --edge-id "$(cat edge_id.hex)" \
+    --token-public-key "$(cat token_public_key.hex)" \
+    --edge-authorization-event-id "$(cut -c 27-90 edge-authorization.hex)" \
+    --not-before "$(date +%s)" \
+    --not-after 0 \
+    --key-index-db /data/org-key-index.db \
+    --out-file /data/token-key-authorization.hex
+  ```
+
+  Each signature spends one of the org key's leaves. Sign with the one
+  `org-key-index.db`, one signature at a time, and back the file up after
+  each, as SEAD's
+  [XMSS key state persistence](https://github.com/Stardome-technology/stardome-sead/blob/main/README.md#xmss-key-state-persistence-org-and-edge-keys)
+  section describes.
+
+- Copy `org-genesis.hex`, `edge-authorization.hex` and
+  `token-key-authorization.hex` to `demo_enroll_envelope_dir`, on the machine
+  that runs the playbook, then run the `demo_enroll` playbook on the demo's
+  host:
+
+  ```sh
+  ansible-playbook -i inventory.yml --limit <host> stardome.sead_node.demo_enroll
+  ```
+
+The playbook runs the [`demo_enroll`](#demo_enroll) role. Each create starts
+an empty sead-core, so the role posts the org genesis again, which needs no
+signature, then both authorizations. It then turns on edge-service in `.env`
+and starts the stack, waiting until every service is healthy. If sead-core
+refuses an envelope, the role fails, naming the envelope, and changes nothing
+on the node.
 
 To remove the demo, run the `remove` playbook on the demo's host alone:
 
@@ -784,13 +851,32 @@ runs SEAD's keygen twice at once on the machine that runs the playbook, from
 the image that `demo_keys_keygen_image` pins by its digest. One run makes a
 new edge signing key and the other a new token key pair. The role then sets
 `install_edge_id`, `install_edge_signing_key`, `install_token_signing_key` and
-`install_token_public_key` for the `install` role. Whether the keygen runs
-succeed or fail, the role deletes the results that Ansible keeps of each run,
-which hold the keys.
+`install_token_public_key` for the `install` role. It writes the edge's ID,
+its public key, and its token public key to `demo_keys_edge_dir`, and keeps
+the secret keys only in memory. Whether the keygen runs succeed or fail, the role
+deletes the results that Ansible keeps of each run, which hold the keys.
 
-The role has no variable you must set, and reads no secret. For its
-variables, see
+You must set `demo_keys_edge_dir`, a directory on the machine that runs the
+playbook. The role reads no secret. For its other variables, see
 [`roles/demo_keys/meta/argument_specs.yml`](roles/demo_keys/meta/argument_specs.yml).
+
+### `demo_enroll`
+
+Enrolls a demo node's edge for the `demo_enroll` playbook, as
+[Enroll the demo](#enroll-the-demo) describes. The `site` playbook doesn't run
+it. From the node, the role posts to its own gateway the org genesis, then the
+edge authorization, then the token-key authorization, which it reads from
+`demo_enroll_envelope_dir` on the machine that runs the playbook. It stops,
+naming the envelope, when sead-core refuses one, and takes an org or an edge
+that sead-core already holds as posted, so you can run it again. It then sets
+`COMPOSE_PROFILES='edge'` and adds edge-service to `GATEWAY_HEALTH_BACKENDS` in
+`.env`, as the `install` role writes them with `install_edge_authorized:
+true`, and starts the stack.
+
+You must set `demo_enroll_envelope_dir`. The role reads the stack's directory
+and the gateway's auth secret from `install_stack_dir` and
+`install_sead_auth_secret`. For its other variables, see
+[`roles/demo_enroll/meta/argument_specs.yml`](roles/demo_enroll/meta/argument_specs.yml).
 
 ## Variables
 
