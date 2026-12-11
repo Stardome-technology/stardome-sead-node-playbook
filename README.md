@@ -429,7 +429,7 @@ early. Install certbot from its snap instead if one of the following happens:
 
 Installs and starts the SEAD stack on a host that the `site` playbook has
 prepared. The role carries out SEAD's
-[Install on a fresh host](https://github.com/Stardome-technology/stardome-sead/blob/00e111fd3ca1ab8f3745fb0ee3bbfd3518427b7d/README.md#install-on-a-fresh-host)
+[Install on a fresh host](https://github.com/Stardome-technology/stardome-sead/blob/da127de659a42342fc705449a435d9dd14d6d9de/README.md#install-on-a-fresh-host)
 procedure, at the commit that `install_sead_ref` pins. Each of the procedure's
 steps maps to what the role does:
 
@@ -459,7 +459,11 @@ steps maps to what the role does:
   it started is healthy, and gossip-node, which has no health check, is
   running. Compose waits up to 10 minutes, `--wait-timeout 600`, for each
   service to get there, and the role fails if one doesn't. That limit doesn't
-  cover pulling the images or creating and starting the containers.
+  cover pulling the images or creating and starting the containers. SEAD's
+  Start section also gives each new volume to `10001` with a helper container
+  before the first `up`. The role doesn't need to: each image that mounts a
+  volume creates its `/data` owned by `10001`, and Docker copies that owner
+  into a volume that is still empty when a container mounts it.
 - Step 7, enroll the org and the edge: you do steps 3a to 3c of the enrollment
   by hand, and seed `edge.db` as the step that brings up edge-service
   describes. Then set `install_edge_authorized` to `true` and run the role
@@ -481,7 +485,7 @@ names whatever it is, so any other SEAD stack on the host shares them. See
 [Requirements](#requirements).
 
 The default `install_sead_ref` comes after SEAD's
-[token-key cutover](https://github.com/Stardome-technology/stardome-sead/blob/00e111fd3ca1ab8f3745fb0ee3bbfd3518427b7d/README.md#token-key-cutover-sead_v140),
+[token-key cutover](https://github.com/Stardome-technology/stardome-sead/blob/da127de659a42342fc705449a435d9dd14d6d9de/README.md#token-key-cutover-sead_v140),
 so the role puts no org key on the host. Before you move a node to it, run
 sead-core 1.4.0 or later on every node, and mint and authorize the edge's
 token key, as steps 0 to 2 of the cutover order describe. To keep a node on
@@ -560,7 +564,7 @@ Compose files at that commit don't read. Otherwise it:
   it fails, it writes `update-result`, holding `failed`, into the backup's
   directory;
 7. when the Compose files at `install_sead_ref` come after SEAD's
-  [token-key cutover](https://github.com/Stardome-technology/stardome-sead/blob/00e111fd3ca1ab8f3745fb0ee3bbfd3518427b7d/README.md#token-key-cutover-sead_v140),
+  [token-key cutover](https://github.com/Stardome-technology/stardome-sead/blob/da127de659a42342fc705449a435d9dd14d6d9de/README.md#token-key-cutover-sead_v140),
   deletes `org_signing_key.hex` and `org_public_key.hex` from
   `install_key_dir`, as step 4 of the cutover order requires. An update
   between two commits from before the cutover keeps them.
