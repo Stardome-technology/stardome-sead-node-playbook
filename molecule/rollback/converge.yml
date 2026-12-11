@@ -62,7 +62,7 @@
 
         # No module of ansible-core writes to an SQLite database, so Python
         # does.
-        - name: Add rows before the update to a table of {{ item.db }}
+        - name: Add rows before the update to a table of each database
           ansible.builtin.command:
             argv:
               - python3
@@ -105,7 +105,7 @@
           vars:
             install_sead_ref: "{{ converge_new_ref }}"  # noqa: var-naming[no-role-prefix]
 
-        - name: Add rows after the update to a table of {{ item.db }}
+        - name: Add rows after the update to a table of each database
           ansible.builtin.command:
             argv:
               - python3
