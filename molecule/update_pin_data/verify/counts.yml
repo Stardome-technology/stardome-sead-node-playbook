@@ -1,0 +1,34 @@
+---
+# Reads a row-count file the update role wrote, one line per table,
+# <database> <table> <rows>, or <database> - absent for a database that
+# doesn't exist, as the update procedure writes them. Takes
+# verify_update_counts_file, the file's path, and sets verify_update_counts, a
+# dict from "<database> <table>" to the table's rows, and verify_update_dbs,
+# the sorted list of the databases that exist. A missing file leaves both
+# empty, so the checks that read them fail.
+- name: Read {{ verify_update_counts_file | basename }}
+  ansible.builtin.slurp:
+    path: "{{ verify_update_counts_file }}"
+  register: verify_update_counts_read
+  failed_when: false
+
+- name: Start with no count
+  ansible.builtin.set_fact:
+    verify_update_counts: {}
+
+- name: Keep each table's rows
+  ansible.builtin.set_fact:
+    verify_update_counts: >-
+      {{ verify_update_counts | combine({item[0] ~ ' ' ~ item[1]: item[2] | int}) }}
+  loop: >-
+    {{ (verify_update_counts_read.content | default('') | b64decode).splitlines()
+      | map('split') | selectattr('2', 'defined')
+      | rejectattr('1', 'equalto', '-') | list }}
+  loop_control:
+    label: "{{ item[0] }} {{ item[1] }}"
+
+- name: Keep the databases that exist
+  ansible.builtin.set_fact:
+    verify_update_dbs: >-
+      {{ verify_update_counts | dict2items | map(attribute='key')
+        | map('split') | map('first') | unique | sort }}

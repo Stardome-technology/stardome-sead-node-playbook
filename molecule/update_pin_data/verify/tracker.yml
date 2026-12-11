@@ -1,0 +1,38 @@
+---
+# Checks that pin-service's CID tracker opened its database after the update:
+# pin-service.db exists in the pin_data volume, and pin-service's log, since
+# the update recreated its container, says it listens and holds no "CID
+# tracker init failed". pin-service's health check stays green while the
+# tracker is down, so the log and the file are the evidence. Reads
+# verify_update_containers and verify_update_pin_data.
+- name: Read whether pin-service.db exists
+  ansible.builtin.stat:
+    path: "{{ verify_update_pin_data }}/pin-service.db"
+    get_checksum: false
+  register: verify_update_pin_db
+
+# No module of ansible-core reads a container's log, so docker runs.
+- name: Read pin-service's log
+  ansible.builtin.command:
+    argv:
+      - docker
+      - logs
+      - "{{ (verify_update_containers['pin-service'] | default({})).Id | default('pin-service') }}"
+  register: verify_update_pin_log
+  changed_when: false
+  failed_when: false
+
+- name: Record the CID tracker check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_update_pin_output: >-
+      {{ verify_update_pin_log.stdout | default('') }}
+      {{ verify_update_pin_log.stderr | default('') }}
+    verify_check: >-
+      pin-service.db exists in the pin_data volume, and pin-service's log
+      says it listens and holds no "CID tracker init failed"
+    verify_ok: >-
+      {{ verify_update_pin_db.stat.exists | default(false)
+        and verify_update_pin_log.rc | default(1) == 0
+        and verify_update_pin_output is search('pin-service listening')
+        and verify_update_pin_output is not search('CID tracker init failed') }}

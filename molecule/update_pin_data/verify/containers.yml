@@ -1,0 +1,44 @@
+---
+# Reads the stack's containers, every one Compose created for the project
+# whatever its profile, as docker inspect reports them, into
+# verify_update_containers, a dict from each service's name to its container.
+# The checks that follow read it, so they see the stack as the converge left
+# it. Each read fails softly, so a stack with no container fails its checks
+# instead of the play.
+#
+# No module of ansible-core reads Docker's containers, so docker runs.
+- name: List the stack's containers
+  ansible.builtin.command:
+    argv:
+      - docker
+      - ps
+      - --all
+      - --quiet
+      - --filter
+      - label=com.docker.compose.project=stardome-sead
+  register: verify_update_ids
+  changed_when: false
+  failed_when: false
+
+- name: Read the stack's containers
+  ansible.builtin.command:
+    argv: "{{ ['docker', 'inspect'] + verify_update_ids.stdout_lines }}"
+  register: verify_update_inspect
+  changed_when: false
+  failed_when: false
+  when: verify_update_ids.stdout_lines | default([]) | length > 0
+
+- name: Start with no container
+  ansible.builtin.set_fact:
+    verify_update_containers: {}
+
+- name: Keep each container under its service's name
+  ansible.builtin.set_fact:
+    verify_update_containers: >-
+      {{ verify_update_containers
+        | combine({item.Config.Labels['com.docker.compose.service']: item}) }}
+  loop: >-
+    {{ verify_update_inspect.stdout | default('', true)
+      | default('[]', true) | from_json }}
+  loop_control:
+    label: "{{ item.Name }}"

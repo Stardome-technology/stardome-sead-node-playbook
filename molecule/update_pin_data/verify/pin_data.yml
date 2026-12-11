@@ -1,0 +1,45 @@
+---
+# Checks that the root of the pin_data volume belongs to the image user,
+# 10001:10001, after the update, where the old ref's install left it owned by
+# root, as the converge recorded on the controller, and that pin-service's
+# hardening holds: its container drops every capability and adds none back,
+# runs on a read-only root filesystem and can't gain privileges. pin-service
+# 1.4.0 can't write to a root-owned /data, so the volume stays empty, and
+# Docker fills an empty named volume from the image, owner included, when it
+# creates a container that mounts it: the update's new pin-service container
+# gives the volume 1.4.2's /data, owned 10001:10001. Reads
+# verify_update_containers and verify_update_pin_data.
+- name: Read the owner of pin_data's root after the old ref's install
+  ansible.builtin.set_fact:
+    verify_update_pin_data_before: >-
+      {{ lookup('ansible.builtin.file',
+        lookup('ansible.builtin.env', 'MOLECULE_EPHEMERAL_DIRECTORY')
+        ~ '/pin-data-owner-before', errors='ignore') | default('', true) | trim }}
+
+- name: Read the owner of pin_data's root
+  ansible.builtin.stat:
+    path: "{{ verify_update_pin_data }}"
+    get_checksum: false
+  register: verify_update_pin_data_now
+
+- name: Record the pin_data check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_update_pin_host: >-
+      {{ (verify_update_containers['pin-service'] | default({})).HostConfig
+        | default({}) }}
+    verify_check: >-
+      The pin_data volume's root, owned 0:0 after the install at pin-service
+      1.4.0, is owned 10001:10001 after the update, while pin-service drops
+      every capability and adds none, and runs on a read-only root filesystem
+      with no-new-privileges
+    verify_ok: >-
+      {{ verify_update_pin_data_before == '0:0'
+        and verify_update_pin_data_now.stat.isdir | default(false)
+        and verify_update_pin_data_now.stat.uid | default(-1) == 10001
+        and verify_update_pin_data_now.stat.gid | default(-1) == 10001
+        and verify_update_pin_host.CapDrop | default([], true) == ['ALL']
+        and verify_update_pin_host.CapAdd | default([], true) | length == 0
+        and verify_update_pin_host.ReadonlyRootfs | default(false)
+        and 'no-new-privileges:true'
+          in verify_update_pin_host.SecurityOpt | default([], true) }}

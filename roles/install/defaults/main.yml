@@ -7,7 +7,7 @@
 # It moves by hand, since each move is a choice of what the node runs. The
 # default comes after stardome-sead's token-key cutover; 47e799c, from before
 # it, keeps the org's keys on the edge.
-install_sead_ref: 00e111fd3ca1ab8f3745fb0ee3bbfd3518427b7d
+install_sead_ref: da127de659a42342fc705449a435d9dd14d6d9de
 
 # Required: the node stack's directory on the host, which must exist. The role
 # writes the Compose files and .env there, and the gateway's secrets in its
