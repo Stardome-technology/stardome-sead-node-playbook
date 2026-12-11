@@ -1,0 +1,33 @@
+---
+# Checks that the enroll command stops at a refused org genesis: its run,
+# verify_demo_refused_run, fails with a message that names the org genesis and
+# carries sead-core's reason, the stand-in received the org genesis and
+# nothing after it, in verify_demo_received, and .env is as the second create
+# left it, in verify_demo_env_before. The posted check is its positive control.
+- name: Read the stack's .env after the refused run
+  ansible.builtin.slurp:
+    path: "{{ install_stack_dir }}/.env"
+  register: verify_demo_env_refused
+  failed_when: false
+
+- name: Record the refused enroll check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_demo_output: >-
+      {{ verify_demo_refused_run.stdout | default('') }}
+      {{ verify_demo_refused_run.stderr | default('') }}
+    verify_check: >-
+      With the org genesis refused, the enroll command fails naming it and
+      sead-core's reason, posts nothing after it and leaves .env unchanged;
+      exit code: {{ verify_demo_refused_run.rc | default('none') }}, posts
+      received: {{ verify_demo_received | length }}
+    verify_ok: >-
+      {{ verify_demo_refused_run.rc | default(0) != 0
+        and verify_demo_output is search('refused the org genesis')
+        and verify_demo_output is search('ERR_INVALID_SIGNATURE')
+        and verify_demo_received | map(attribute='envelope_hex') | list
+          == [lookup('ansible.builtin.file',
+            demo_enroll_envelope_dir ~ '/org-genesis.hex')]
+        and verify_demo_env_refused.content | default('') != ''
+        and verify_demo_env_refused.content | default('')
+          == verify_demo_env_before.content | default('') }}

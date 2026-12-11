@@ -1,0 +1,17 @@
+---
+# Reads what files/events.py received into verify_demo_received, a list of
+# its log's entries, each with its path, authorization and envelope_hex, in
+# the order they came. A missing log reads as no request.
+- name: Read the stand-in's log
+  ansible.builtin.slurp:
+    path: /root/demo-events.log
+  register: verify_demo_events_log
+  failed_when: false
+  no_log: true
+
+- name: Keep what the stand-in received
+  ansible.builtin.set_fact:
+    verify_demo_received: >-
+      {{ (verify_demo_events_log.content | default('') | b64decode)
+        .splitlines() | select | map('from_json') | list }}
+  no_log: true

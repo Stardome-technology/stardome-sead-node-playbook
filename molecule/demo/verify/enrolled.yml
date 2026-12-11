@@ -1,0 +1,37 @@
+---
+# Checks what the enroll command leaves once its posts are accepted: .env is
+# the second create's, verify_demo_env_before, with COMPOSE_PROFILES='edge'
+# and the full GATEWAY_HEALTH_BACKENDS in place of its
+# GATEWAY_HEALTH_BACKENDS line, as the install role's template writes them for
+# an authorized edge, and Compose created edge-service, which it does only
+# under the edge profile. edge-service can't become healthy, since the
+# stand-in stored no authorization, so the check reads neither its health nor
+# the command's exit code.
+- name: Read the stack's containers after the enroll command
+  ansible.builtin.include_tasks: ../../install/verify/containers.yml
+
+- name: Read the stack's .env after the enroll command
+  ansible.builtin.slurp:
+    path: "{{ install_stack_dir }}/.env"
+  register: verify_demo_env_enrolled
+  failed_when: false
+
+- name: Record the enrolled check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_demo_env_expected: >-
+      {{ verify_demo_env_before.content | default('') | b64decode
+        | regex_replace('(?m)^GATEWAY_HEALTH_BACKENDS=.*$',
+          "COMPOSE_PROFILES='edge'\nGATEWAY_HEALTH_BACKENDS="
+          ~ "'sead-core,edge-service,storage,source-data'") }}
+    verify_demo_env_after: >-
+      {{ verify_demo_env_enrolled.content | default('') | b64decode }}
+    verify_check: >-
+      The enroll command writes COMPOSE_PROFILES='edge' and the full
+      GATEWAY_HEALTH_BACKENDS to .env as the install role's template writes
+      them, changes nothing else there, and starts the stack with the edge
+      profile
+    verify_ok: >-
+      {{ verify_demo_env_after != ''
+        and verify_demo_env_after == verify_demo_env_expected
+        and 'edge-service' in verify_install_containers }}

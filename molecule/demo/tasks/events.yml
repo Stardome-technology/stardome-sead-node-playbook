@@ -1,0 +1,44 @@
+---
+# Starts files/events.py on the instance as the transient systemd unit
+# demo-events, in place of sead-core's events endpoint, with an empty log.
+# Takes events_mode, accept or refuse. The scenario's inventory points
+# demo_enroll_events_url at it, on 127.0.0.1:30180.
+- name: Stop the stand-in's earlier run
+  ansible.builtin.systemd_service:
+    name: demo-events.service
+    state: stopped
+  # The unit exists only while a run is going, so the first start finds none.
+  failed_when: false
+
+- name: Install the stand-in
+  ansible.builtin.copy:
+    src: "{{ lookup('ansible.builtin.env', 'MOLECULE_SCENARIO_DIRECTORY') }}/files/events.py"
+    dest: /root/demo-events.py
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Delete the stand-in's earlier log
+  ansible.builtin.file:
+    path: /root/demo-events.log
+    state: absent
+
+- name: Start the stand-in, its mode {{ events_mode }}
+  # No module starts a transient systemd unit, so systemd-run does.
+  ansible.builtin.command:
+    argv:
+      - systemd-run
+      - --unit=demo-events
+      - --collect
+      - python3
+      - /root/demo-events.py
+      - "{{ events_mode }}"
+      - /root/demo-events.log
+      - "30180"
+  changed_when: true
+
+- name: Wait for the stand-in to listen
+  ansible.builtin.wait_for:
+    host: 127.0.0.1
+    port: 30180
+    timeout: 30
