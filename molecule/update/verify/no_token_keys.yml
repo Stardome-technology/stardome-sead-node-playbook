@@ -1,0 +1,62 @@
+---
+# Checks that the role, run at a ref after stardome-sead's token-key cutover
+# with no token key set, as this scenario's inventory sets none, fails naming
+# both token key inputs, and changes nothing: no new backup, and the stack's
+# Compose files stay as they were, with an update pending. token_keys_set.yml,
+# run just before it, is its positive control. A dynamic include passes
+# neither ignore_errors nor register to the role's tasks, so rescue catches
+# the failure and keeps its message.
+- name: Make an update pending
+  ansible.builtin.include_tasks: pending.yml
+
+- name: List the backups before the run
+  ansible.builtin.include_tasks: backups.yml
+
+- name: Keep the backups before the run
+  ansible.builtin.set_fact:
+    verify_update_no_token_backups: "{{ verify_update_backups }}"
+
+- name: Run the role at a ref after the cutover with no token key
+  block:
+    - name: Run the role at {{ verify_update_cutover_ref }}
+      ansible.builtin.include_role:
+        name: update
+      # The update role reads the install role's ref, so the check that moves
+      # it names the install role's variable.
+      vars:
+        install_sead_ref: "{{ verify_update_cutover_ref }}"  # noqa: var-naming[no-role-prefix]
+
+    - name: Keep that the role didn't fail
+      ansible.builtin.set_fact:
+        verify_update_no_token_msg: ""
+  rescue:
+    - name: Keep the failure's message
+      ansible.builtin.set_fact:
+        verify_update_no_token_msg: >-
+          {{ ansible_failed_result.msg | default('failed with no message') }}
+
+- name: List the backups after the run
+  ansible.builtin.include_tasks: backups.yml
+
+- name: Read the stack's Compose files after the run
+  ansible.builtin.slurp:
+    path: "{{ verify_update_dir }}/{{ item }}"
+  register: verify_update_no_token_files
+  failed_when: false
+  loop: [compose.yaml, compose.production.yaml]
+
+- name: Record the missing token key check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_check: >-
+      At a ref after the token-key cutover with no token key set, the role
+      fails naming install_token_signing_key and install_token_public_key,
+      takes no backup and leaves the Compose files as they were
+    verify_ok: >-
+      {{ 'install_token_signing_key' in verify_update_no_token_msg
+        and 'install_token_public_key' in verify_update_no_token_msg
+        and verify_update_backups == verify_update_no_token_backups
+        and (verify_update_no_token_files.results
+          | map(attribute='content', default='') | map('b64decode') | list)
+          == [verify_update_new['compose.yaml'],
+            verify_update_old['compose.production.yaml']] }}

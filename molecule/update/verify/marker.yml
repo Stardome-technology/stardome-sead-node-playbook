@@ -1,0 +1,23 @@
+---
+# Checks that the run whose row count failed, the loss check's, left the
+# marker update-result, holding failed, in its backup, the newest one. Runs
+# right after the loss check.
+- name: List the backups after the failed run
+  ansible.builtin.include_tasks: backups.yml
+
+- name: Read the newest backup's update-result
+  ansible.builtin.slurp:
+    path: "{{ verify_update_backups | last }}/update-result"
+  register: verify_update_marker
+  failed_when: false
+
+- name: Record the marker check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_check: >-
+      After a run whose row count fails, its backup holds update-result with
+      failed
+    verify_ok: >-
+      {{ verify_update_backups | length > 1
+        and (verify_update_marker.content | default('') | b64decode | trim)
+          == 'failed' }}

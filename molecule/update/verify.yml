@@ -6,16 +6,20 @@
 # last checks run the role again with an update pending: with another project
 # name, which it refuses, then with no .sead-ref, which it refuses too, then
 # in check mode, which changes nothing, then while a row is deleted, which
-# fails it, then with the enrolled edge's input, which leaves the stack
-# degraded, so they run last, in this order. Verify loads no role, so it reads
-# no role default: the refs and paths are literals here. It runs as root, since
-# only root can read the volumes and the backup.
+# fails it, then again after that failure, which it refuses, then with the
+# enrolled edge's input, which leaves the stack degraded, then at a ref after
+# the token-key cutover, in check mode with both token keys, which it lets
+# through, and with no token key, which it refuses before it changes
+# anything, in this order. Verify loads no role, so it reads no role default:
+# the refs and paths are literals here. It runs as root, since only root can
+# read the volumes and the backup.
 - name: Verify
   hosts: all
   gather_facts: false
   become: true
   vars:
     verify_update_old_ref: 47e799c2789c2ad9c9f0a5f5684ed972fbcd846e
+    verify_update_cutover_ref: 00e111fd3ca1ab8f3745fb0ee3bbfd3518427b7d
     verify_update_dir: /opt/stardome-sead
     verify_update_backup_root: /var/backups/sead
   tasks:
@@ -92,8 +96,20 @@
     - name: A row deleted during the update fails the role, naming the table
       ansible.builtin.include_tasks: verify/loss.yml
 
+    - name: The failed run's backup holds the failed marker
+      ansible.builtin.include_tasks: verify/marker.yml
+
+    - name: A rerun after the failed update fails, naming the rollback, before it changes anything
+      ansible.builtin.include_tasks: verify/refuse_failed.yml
+
     - name: An update with the enrolled edge's input keeps the edge profile in .env
       ansible.builtin.include_tasks: verify/enrolled.yml
+
+    - name: A ref after the cutover with both token keys gets past the token key check
+      ansible.builtin.include_tasks: verify/token_keys_set.yml
+
+    - name: A ref after the cutover with no token key fails the role before it changes anything
+      ansible.builtin.include_tasks: verify/no_token_keys.yml
 
     - name: Every check holds
       ansible.builtin.assert:

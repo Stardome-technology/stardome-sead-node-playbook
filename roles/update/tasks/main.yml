@@ -32,6 +32,52 @@
       changed.
     quiet: true
 
+# A run that lost rows leaves update-result, holding failed, in its backup.
+# Only the operator deletes it, once the rollback has finished: install writes
+# .sead-ref before it starts the stack, so the node can't tell a rollback that
+# stopped halfway from one that finished, and an update after the half-finished
+# one would take the backup a later rollback restores. It comes before the stop
+# at the pinned ref, so every run is refused, at any ref, until then. Only the
+# update's own backups count, those that hold pre-update-commit, as the
+# rollback picks from them: another directory, or a backup taken by hand,
+# would otherwise hide the marker.
+- name: Find the update's backups
+  ansible.builtin.find:
+    paths: "{{ update_backup_dir }}"
+    patterns: pre-update-commit
+    recurse: true
+    depth: 2
+  register: __update_backups
+
+- name: Find the failed updates' markers
+  ansible.builtin.find:
+    paths: "{{ update_backup_dir }}"
+    patterns: update-result
+    contains: "^failed$"
+    recurse: true
+    depth: 2
+  register: __update_failed
+
+- name: Refuse a node whose newest backup holds a failed update's marker
+  ansible.builtin.assert:
+    that: __update_newest not in __update_failed_dirs
+    fail_msg: >-
+      Refusing to update: {{ __update_newest }}/update-result records that the
+      update that took this backup lost rows. Roll back from it with the
+      stardome.sead_node.rollback playbook, setting install_sead_ref to the
+      commit in its pre-update-commit. Once the rollback has finished and its
+      row-counts-rollback matches its row-counts-before, delete
+      {{ __update_newest }}/update-result. Until then every update is refused,
+      even one to the commit the node ran before. Nothing was changed.
+    quiet: true
+  vars:
+    __update_newest: >-
+      {{ __update_backups.files | map(attribute='path') | map('dirname')
+        | sort | last | default('') }}
+    __update_failed_dirs: >-
+      {{ __update_failed.files | map(attribute='path') | map('dirname')
+        | list }}
+
 # uri reads the files even under --check, since it changes nothing.
 - name: Read the Compose files at the pinned ref
   ansible.builtin.uri:
@@ -51,6 +97,13 @@
 # compose.yaml's top-level secrets name the key files edge-service reads at
 # the pinned ref. From stardome-sead's token-key cutover on, it reads neither
 # of the org's, and the update deletes them once the stack runs at that ref.
+- name: Keep the secrets the pinned ref's compose.yaml names
+  ansible.builtin.set_fact:
+    __update_secrets: >-
+      {{ (__update_pinned.results | selectattr('item', 'equalto', 'compose.yaml')
+        | map(attribute='content') | first | from_yaml).secrets
+        | default({}) | list }}
+
 - name: Keep the org's key files the pinned ref doesn't read
   ansible.builtin.set_fact:
     __update_org_keys_unread: >-
@@ -61,11 +114,6 @@
       {{ __update_pinned.results | map(attribute='content') | list
         == __update_installed.results | map(attribute='content')
           | map('b64decode') | list }}
-  vars:
-    __update_secrets: >-
-      {{ (__update_pinned.results | selectattr('item', 'equalto', 'compose.yaml')
-        | map(attribute='content') | first | from_yaml).secrets
-        | default({}) | list }}
 
 # An update that stopped after it installed the pinned ref's Compose files and
 # before it deleted the org's key files leaves those files on a node whose
@@ -104,6 +152,23 @@
 - name: Stop when the installed Compose files are the pinned ref's
   ansible.builtin.meta: end_role
   when: __update_at_ref
+
+# From the token-key cutover on, compose.yaml mounts this edge's token key
+# pair, which the install role writes from these inputs. Without them that
+# role would fail after the backup and the pull, so the update refuses first.
+- name: Refuse a ref that reads a token key the inventory doesn't set
+  ansible.builtin.assert:
+    that:
+      - "'token_signing_key' not in __update_secrets
+        or install_token_signing_key is defined"
+      - "'token_public_key' not in __update_secrets
+        or install_token_public_key is defined"
+    fail_msg: >-
+      Refusing to update: compose.yaml at stardome-sead {{ __update_ref }}
+      mounts this edge's token key pair, from the token-key cutover on, so
+      install_token_signing_key and install_token_public_key must both be
+      set. Set them, then update. Nothing was changed.
+    quiet: true
 
 # The backup records the commit the node ran from .sead-ref, and a backup
 # without it can't be rolled back to. It comes after the stop above, so a node
@@ -250,16 +315,8 @@
   vars:
     __update_counts_file: row-counts-after
 
-- name: Fail when a table lost rows
-  ansible.builtin.assert:
-    that: __update_lost | length == 0
-    fail_msg: >-
-      The update lost rows: {{ __update_lost }}. Take no further writes, and
-      roll back from {{ __update_backup }}.
-    quiet: true
-  vars:
-    __update_before: "{{ __update_before_lines | map('split') | list }}"
-    __update_after: "{{ __update_counts_lines | map('split') | list }}"
+- name: Keep the tables that lost rows
+  ansible.builtin.set_fact:
     __update_lost: >-
       {%- set after = {} -%}
       {%- for row in __update_after if row | length == 3 and row[1] != '-' -%}
@@ -275,6 +332,28 @@
       {%- endif -%}
       {%- endfor -%}
       {{- lost | join(', ') -}}
+  vars:
+    __update_before: "{{ __update_before_lines | map('split') | list }}"
+    __update_after: "{{ __update_counts_lines | map('split') | list }}"
+
+# The marker makes every later run refuse until the operator has rolled back
+# and deletes it, as the refusal at the top of this file says.
+- name: Mark the backup as a failed update's
+  ansible.builtin.copy:
+    content: "failed\n"
+    dest: "{{ __update_backup }}/update-result"
+    owner: root
+    group: root
+    mode: "0644"
+  when: __update_lost | length > 0
+
+- name: Fail when a table lost rows
+  ansible.builtin.assert:
+    that: __update_lost | length == 0
+    fail_msg: >-
+      The update lost rows: {{ __update_lost }}. Take no further writes, and
+      roll back from {{ __update_backup }}.
+    quiet: true
 
 # Step 4 of the token-key cutover order in the stack's README: once every
 # service is healthy at the new ref, which the install role waits for, and no

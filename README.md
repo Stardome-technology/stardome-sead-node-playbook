@@ -105,7 +105,15 @@ role, which generates a new edge signing key and a new token key pair, then
 the `install` role with those keys. Each run generates new keys and never
 reuses an earlier run's. The demo stops before enrollment: every service but
 edge-service runs. To go further, enroll the org and the edge by hand, as step
-7 in [`install`](#install) describes.
+7 in [`install`](#install) describes. A demo created at a commit after SEAD's
+token-key cutover has its token key pair but no
+`token_signing_key_authorization`: issue one on the offline machine that holds
+the org's key with `gen-bootstrap`'s `token-signing-key-authorization`
+subcommand, as step
+[3 of SEAD's replace-lost-node runbook](https://github.com/Stardome-technology/stardome-sead/blob/main/docs/replace-lost-node-runbook.md#3-authorize-the-new-token-key-offline-laptop)
+shows, and see SEAD's
+[Token-key cutover](https://github.com/Stardome-technology/stardome-sead/blob/main/README.md#token-key-cutover-sead_v140)
+for context.
 
 The demo needs:
 
@@ -548,7 +556,9 @@ Compose files at that commit don't read. Otherwise it:
 5. runs the `install` role, which starts the stack and waits for each service
   to be healthy;
 6. counts the rows again, as `row-counts-after`, and fails, naming each table
-  with its counts, when a table has fewer rows than before or is gone;
+  with its counts, when a table has fewer rows than before or is gone. Before
+  it fails, it writes `update-result`, holding `failed`, into the backup's
+  directory;
 7. when the Compose files at `install_sead_ref` come after SEAD's
   [token-key cutover](https://github.com/Stardome-technology/stardome-sead/blob/00e111fd3ca1ab8f3745fb0ee3bbfd3518427b7d/README.md#token-key-cutover-sead_v140),
   deletes `org_signing_key.hex` and `org_public_key.hex` from
@@ -561,6 +571,19 @@ and authorize it with the org's key. The authorization stays a hand step on
 the offline machine that holds the org's key, as the cutover order describes,
 and no role runs it. Then set `install_token_signing_key` and
 `install_token_public_key` in your inventory, and move `install_sead_ref`.
+
+The role fails, naming both variables, and changes nothing, when the Compose
+files at `install_sead_ref` come after the cutover and
+`install_token_signing_key` or `install_token_public_key` isn't set. Don't
+update an edge enrolled before the cutover to edge-service 1.4.0 or 1.4.1.
+Both refuse to start when the org key's row in `edge.db`'s `key_index` is
+higher than the edge key's, as
+[stardome-sead#79](https://github.com/Stardome-technology/stardome-sead/issues/79)
+describes. Pin a commit whose images are 1.4.2 or later, which fixes it. A
+node that has crossed the cutover never rolls back to a commit before it, so
+the [`rollback`](#rollback) role can't roll back a failed update across the
+cutover. See SEAD's
+[Across the token-key cutover (`sead_v1.4.0`)](https://github.com/Stardome-technology/stardome-sead/blob/main/docs/update-runbook.md#across-the-token-key-cutover-sead_v140).
 
 If an update across the cutover stops after it installs the new Compose files
 and before it deletes the org's key files, a rerun fails, naming the files,
@@ -577,8 +600,21 @@ isn't `stardome-sead`, since the backup script reads only that project's
 volumes. It also fails, and changes nothing, when the stack's directory holds
 no `.sead-ref`, as on a node installed before the `install` role wrote it,
 since a backup without the commit the node ran can't be rolled back to. Run
-the `install` playbook at the commit the node runs, then update. If the
-update fails, roll it back with the [`rollback`](#rollback) role.
+the `install` playbook at the commit the node runs, then update.
+
+If the update fails because a table lost rows, roll it back with the
+[`rollback`](#rollback) role. Until you delete the backup's `update-result`,
+every run of the `update` role fails, naming that file, and changes nothing.
+That includes a run at the commit the node ran before the update. Once the
+rollback has finished and its `row-counts-rollback` matches the backup's
+`row-counts-before`, delete `update-result` by hand. No role deletes it. A
+rollback that stopped halfway leaves the node looking rolled back. An update
+after it would take a new backup, and a later rollback would restore that one
+instead of the one taken before the failed update. When the failed update
+crossed the token-key cutover, the `rollback` role refuses, and SEAD's update
+runbook gives no recovery for it, so no `row-counts-rollback` appears. Delete
+`update-result` by hand only once each table has at least as many rows as in
+the backup's `row-counts-before`.
 
 The role reads no variable you must set beyond the `install` role's. For its
 own, see

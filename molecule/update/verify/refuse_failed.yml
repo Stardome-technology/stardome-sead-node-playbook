@@ -1,0 +1,52 @@
+---
+# Checks that a rerun after a failed update, on a node whose Compose files are
+# already the inventory's ref's, as the failed run left them, fails naming the
+# failed backup and the rollback playbook, and takes no backup. Without the
+# marker, that rerun would find nothing to update and finish. The converge's
+# run, with no marker, and the enrolled check's run, after this check deletes
+# the marker, are its positive controls. A dynamic include passes neither
+# ignore_errors nor register to the role's tasks, so rescue catches the
+# failure and keeps its message.
+- name: List the backups before the rerun
+  ansible.builtin.include_tasks: backups.yml
+
+- name: Keep the backups before the rerun
+  ansible.builtin.set_fact:
+    verify_update_failed_backups: "{{ verify_update_backups }}"
+
+- name: Rerun the role after the failed update
+  block:
+    - name: Run the role
+      ansible.builtin.include_role:
+        name: update
+
+    - name: Keep that the role didn't fail
+      ansible.builtin.set_fact:
+        verify_update_failed_msg: ""
+  rescue:
+    - name: Keep the failure's message
+      ansible.builtin.set_fact:
+        verify_update_failed_msg: >-
+          {{ ansible_failed_result.msg | default('failed with no message') }}
+
+- name: List the backups after the rerun
+  ansible.builtin.include_tasks: backups.yml
+
+# The operator deletes the marker once the rollback has finished, so the
+# checks after this one run with no failed update pending.
+- name: Delete the failed backup's update-result
+  ansible.builtin.file:
+    path: "{{ verify_update_failed_backups | last }}/update-result"
+    state: absent
+
+- name: Record the refused rerun check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_check: >-
+      A rerun after a failed update fails naming the failed backup's
+      update-result and the rollback playbook, and takes no backup
+    verify_ok: >-
+      {{ (verify_update_failed_backups | last) ~ '/update-result'
+          in verify_update_failed_msg
+        and 'stardome.sead_node.rollback' in verify_update_failed_msg
+        and verify_update_backups == verify_update_failed_backups }}

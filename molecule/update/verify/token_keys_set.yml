@@ -1,0 +1,54 @@
+---
+# The positive control of no_token_keys.yml, on the same host in the same run:
+# at a ref after stardome-sead's token-key cutover with both token keys set,
+# the role gets past the token-key check. It runs in check mode, which stops
+# before the backup and the install, so the keys, fixed fakes as in the
+# update_cutover scenario, are never written. apply passes check mode to the
+# role's tasks, since a dynamic include's own keywords reach only the include.
+# A dynamic include passes neither ignore_errors nor register to the role's
+# tasks, so rescue catches a failure and keeps its message.
+- name: Make an update pending
+  ansible.builtin.include_tasks: pending.yml
+
+- name: List the backups before the run
+  ansible.builtin.include_tasks: backups.yml
+
+- name: Keep the backups before the run
+  ansible.builtin.set_fact:
+    verify_update_token_set_backups: "{{ verify_update_backups }}"
+
+- name: Run the role at a ref after the cutover with both token keys
+  block:
+    - name: Run the role in check mode at {{ verify_update_cutover_ref }}
+      ansible.builtin.include_role:
+        name: update
+        apply:
+          check_mode: true
+      # The update role reads the install role's inputs, so the check that
+      # sets them names the install role's variables.
+      vars:
+        install_sead_ref: "{{ verify_update_cutover_ref }}"  # noqa: var-naming[no-role-prefix]
+        install_token_signing_key: "{{ '70ce5161' * 16 }}"  # noqa: var-naming[no-role-prefix]
+        install_token_public_key: "{{ '70ce5b1c' * 8 }}"  # noqa: var-naming[no-role-prefix]
+
+    - name: Keep that the role didn't fail
+      ansible.builtin.set_fact:
+        verify_update_token_set_msg: ""
+  rescue:
+    - name: Keep the failure's message
+      ansible.builtin.set_fact:
+        verify_update_token_set_msg: >-
+          {{ ansible_failed_result.msg | default('failed with no message') }}
+
+- name: List the backups after the run
+  ansible.builtin.include_tasks: backups.yml
+
+- name: Record the token keys set check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_check: >-
+      At a ref after the token-key cutover with both token keys set, the role
+      in check mode finishes without failing and takes no backup
+    verify_ok: >-
+      {{ verify_update_token_set_msg == ''
+        and verify_update_backups == verify_update_token_set_backups }}
