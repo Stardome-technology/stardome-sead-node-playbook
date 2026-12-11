@@ -1,0 +1,68 @@
+---
+# Checks that no table lost a row in the converge's update: row-counts-before
+# in its backup counted the rows the converge added, row-counts-after has
+# every table from before with at least as many rows, and the two tables
+# still hold the rows the converge added, as the instance reads them now.
+# Reads verify_update_backup.
+- name: Read the counts before the update
+  ansible.builtin.include_tasks: counts.yml
+  vars:
+    verify_update_counts_file: "{{ verify_update_backup }}/row-counts-before"
+
+- name: Keep the counts before the update
+  ansible.builtin.set_fact:
+    verify_update_before: "{{ verify_update_counts }}"
+    verify_update_before_dbs: "{{ verify_update_dbs }}"
+
+- name: Read the counts after the update
+  ansible.builtin.include_tasks: counts.yml
+  vars:
+    verify_update_counts_file: "{{ verify_update_backup }}/row-counts-after"
+
+- name: Keep the counts after the update
+  ansible.builtin.set_fact:
+    verify_update_after: "{{ verify_update_counts }}"
+    verify_update_after_dbs: "{{ verify_update_dbs }}"
+    verify_update_lost: []
+
+- name: Keep each table that lost rows
+  ansible.builtin.set_fact:
+    verify_update_lost: "{{ verify_update_lost + [item.key] }}"
+  loop: "{{ verify_update_before | dict2items }}"
+  when: >-
+    item.key not in verify_update_after
+    or verify_update_after[item.key] < item.value
+
+# No module of ansible-core reads an SQLite database, so Python does, and
+# opens each database read-only.
+- name: Count the rows of the tables the converge added rows to
+  ansible.builtin.command:
+    argv:
+      - python3
+      - -c
+      - |
+        import sqlite3, sys
+        db = sqlite3.connect("file:" + sys.argv[1] + "?mode=ro", uri=True)
+        print(db.execute("SELECT count(*) FROM " + sys.argv[2]).fetchone()[0])
+      - /var/lib/docker/volumes/stardome-sead_{{ item.volume }}/_data/{{ item.db }}
+      - "{{ item.table }}"
+  register: verify_update_seeded
+  changed_when: false
+  failed_when: false
+  loop:
+    - {db: sead.db, volume: sead_core_data, table: dag_edges}
+    - {db: sourcedata.db, volume: sourcedata_data, table: disclosure_audit}
+
+- name: Record the row count check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_check: >-
+      row-counts-before counted the 2 rows added to sead.db's dag_edges and
+      the 3 added to sourcedata.db's disclosure_audit, no table has fewer
+      rows in row-counts-after, and both tables still hold those rows
+    verify_ok: >-
+      {{ verify_update_before['sead.db dag_edges'] | default(-1) == 2
+        and verify_update_before['sourcedata.db disclosure_audit'] | default(-1) == 3
+        and verify_update_lost | length == 0
+        and verify_update_seeded.results | map(attribute='stdout', default='')
+          | list == ['2', '3'] }}
