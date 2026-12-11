@@ -57,7 +57,7 @@
 
         # No module of ansible-core writes to an SQLite database, so Python
         # does.
-        - name: Add rows to a table of {{ item.db }}
+        - name: Add rows to a table of each database
           ansible.builtin.command:
             argv:
               - python3

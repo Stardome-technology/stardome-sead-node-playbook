@@ -136,11 +136,21 @@
       {{ install_key_dir }} from before the token-key cutover, though the
       stack's Compose files are already those at stardome-sead
       {{ __update_ref }}, so an earlier update or install didn't finish, and
-      the stack may still run the commit before it. Set
-      install_token_signing_key and install_token_public_key, run the
-      stardome.sead_node.install playbook, compare each table's rows with
-      row-counts-before in the newest backup under {{ update_backup_dir }},
-      then delete the files by hand. Nothing was changed.
+      the stack may still run the commit before it. First count each table's
+      rows on the host with the row_counts function in step 3 of
+      stardome-sead's docs/update-runbook.md, and keep the output. When
+      {{ update_backup_dir }} holds no backup, as on a node moved across the
+      cutover with the stardome.sead_node.install playbook, that count is the
+      only one to compare with. Then set install_token_signing_key and
+      install_token_public_key, run the stardome.sead_node.install playbook,
+      and count again. Compare each table's rows with your first count, and
+      with row-counts-before in the newest backup under
+      {{ update_backup_dir }} if there is one. When every table has at least
+      as many rows, delete the files by hand. When a table has fewer rows or
+      is gone, the update lost data: take no further writes, keep the files,
+      and don't update again until you understand why, since the
+      stardome.sead_node.rollback playbook refuses a rollback across the
+      cutover. Nothing was changed.
     quiet: true
   vars:
     __update_org_keys_left: >-
