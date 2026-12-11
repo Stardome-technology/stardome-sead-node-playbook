@@ -1,13 +1,22 @@
 ---
 # Checks that a rerun, on a node whose Compose files are already the
 # inventory's ref's but whose key directory still holds the org's key files,
-# as an update leaves it when it stops before it deletes them, fails, naming
-# the files, and leaves them: the Compose files alone don't show that the
-# stack came up at that ref or that no table lost rows. A dynamic include
-# passes neither ignore_errors nor register to the role's tasks, so rescue
-# catches the failure and keeps its message.
+# as an update leaves it when it stops before it deletes them, fails before
+# any change, naming the files, and leaves them: the Compose files alone don't
+# show that the stack came up at that ref or that no table lost rows. Its
+# message tells the operator how to count each table's rows on the host, what
+# to compare them with when there is no backup, and what to do when rows are
+# missing. A dynamic include passes neither ignore_errors nor register to the
+# role's tasks, so rescue catches the failure and keeps its message.
 - name: Leave the org's key files over
   ansible.builtin.include_tasks: put_back.yml
+
+- name: Read the backups before the rerun
+  ansible.builtin.include_tasks: backups.yml
+
+- name: Keep the backups before the rerun
+  ansible.builtin.set_fact:
+    verify_update_left_backups: "{{ verify_update_backups }}"
 
 - name: Rerun the role
   block:
@@ -27,15 +36,26 @@
 - name: Read the key files after the rerun
   ansible.builtin.include_tasks: keys.yml
 
+- name: Read the backups after the rerun
+  ansible.builtin.include_tasks: backups.yml
+
 - name: Record the left-over rerun check
   ansible.builtin.include_tasks: ../../shared/verify/record.yml
   vars:
     verify_check: >-
-      A rerun with the org's key files left over fails, naming
-      org_signing_key.hex and org_public_key.hex as left from before the
-      cutover, and leaves both files
+      A rerun with the org's key files left over fails before taking a
+      backup, naming org_signing_key.hex and org_public_key.hex as left from
+      before the cutover, telling how to count each table's rows on the host,
+      what to compare them with when there is no backup, and what to do when
+      rows are missing, and leaves both files
     verify_ok: >-
       {{ verify_update_left_msg is search('org_signing_key\.hex and org_public_key\.hex')
         and verify_update_left_msg is search("didn't finish")
+        and verify_update_left_msg is search('row_counts function in step 3 of')
+        and verify_update_left_msg is search('docs/update-runbook\.md')
+        and verify_update_left_msg is search('holds no backup')
+        and verify_update_left_msg is search('fewer rows or is gone')
+        and verify_update_left_msg is search('take no further writes')
+        and verify_update_backups == verify_update_left_backups
         and verify_update_keys['org_signing_key.hex'] | default(false)
         and verify_update_keys['org_public_key.hex'] | default(false) }}
