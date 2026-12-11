@@ -593,12 +593,20 @@ cutover. See SEAD's
 If an update across the cutover stops after it installs the new Compose files
 and before it deletes the org's key files, a rerun fails, naming the files,
 since the Compose files alone don't show that the update finished, and the
-stack may still run the commit before it. Set `install_token_signing_key` and
-`install_token_public_key`, and run the `install` playbook, which starts the
-stack at `install_sead_ref`. Then compare each table's rows with
-`row-counts-before` in the newest backup under `update_backup_dir`, and delete
-the files by hand. The [`rollback`](#rollback) role refuses a rollback across
-the cutover.
+stack may still run the commit before it. First count each table's rows on the
+host with the `row_counts` function in step 3 of SEAD's
+[update runbook](https://github.com/Stardome-technology/stardome-sead/blob/main/docs/update-runbook.md#3-count-every-tables-rows),
+and keep the output. When `update_backup_dir` holds no backup, as on a node
+moved across the cutover with the `install` playbook, that count is the only
+one to compare with. Then set `install_token_signing_key` and
+`install_token_public_key`, run the `install` playbook, which starts the stack
+at `install_sead_ref`, and count again. Compare each table's rows with your
+first count, and with `row-counts-before` in the newest backup under
+`update_backup_dir` if there is one. When every table has at least as many
+rows, delete the files by hand. When a table has fewer rows or is gone, the
+update lost data: take no further writes, keep the files, and don't update
+again until you understand why, since the [`rollback`](#rollback) role refuses
+a rollback across the cutover.
 
 The role fails, and changes nothing, when `install_compose_project_name`
 isn't `stardome-sead`, since the backup script reads only that project's
