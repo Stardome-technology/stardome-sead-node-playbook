@@ -1,0 +1,24 @@
+---
+# Checks that the enroll command posted the three envelopes from
+# demo_enroll_envelope_dir to the events endpoint, the org genesis, then the
+# edge authorization, then the token-key authorization, each once, each with
+# the gateway's auth secret as its bearer token. Reads verify_demo_received.
+- name: Record the posted check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_demo_envelopes: >-
+      {{ query('ansible.builtin.file',
+        demo_enroll_envelope_dir ~ '/org-genesis.hex',
+        demo_enroll_envelope_dir ~ '/edge-authorization.hex',
+        demo_enroll_envelope_dir ~ '/token-key-authorization.hex') }}
+    verify_check: >-
+      The enroll command posts the org genesis, then the edge authorization,
+      then the token-key authorization to /events, each with the gateway's
+      auth secret; posts received: {{ verify_demo_received | length }}
+    verify_ok: >-
+      {{ verify_demo_received | map(attribute='envelope_hex') | list
+          == verify_demo_envelopes
+        and verify_demo_received | map(attribute='path') | unique | list
+          == ['/events']
+        and verify_demo_received | map(attribute='authorization') | unique
+          | list == ['Bearer ' ~ install_sead_auth_secret] }}

@@ -1,0 +1,40 @@
+---
+# Posts one envelope, __demo_enroll_envelope, to the gateway's events
+# endpoint, and fails, naming it, unless sead-core accepted it or already
+# holds the org or the edge it registers, as after an earlier enroll. The
+# gateway answers a refusal with HTTP 400 and sead-core's error in a JSON
+# body.
+- name: Post the {{ __demo_enroll_envelope.name }}
+  ansible.builtin.uri:
+    url: "{{ demo_enroll_events_url }}"
+    method: POST
+    headers:
+      Authorization: Bearer {{ demo_enroll_sead_auth_secret }}
+    body_format: json
+    body:
+      envelope_hex: >-
+        {{ lookup('ansible.builtin.file',
+          demo_enroll_envelope_dir ~ '/' ~ __demo_enroll_envelope.file) }}
+    validate_certs: "{{ demo_enroll_validate_certs }}"
+    return_content: true
+  register: __demo_enroll_post
+  changed_when: __demo_enroll_post.status | default(0) == 200
+  # The next task fails with a message that holds no secret.
+  failed_when: false
+  no_log: "{{ demo_enroll_no_log }}"
+
+- name: Fail when sead-core refused the {{ __demo_enroll_envelope.name }}
+  ansible.builtin.fail:
+    msg: >-
+      sead-core refused the {{ __demo_enroll_envelope.name }} in
+      {{ demo_enroll_envelope_dir }}/{{ __demo_enroll_envelope.file }}:
+      HTTP {{ __demo_enroll_post.status | default('none') }},
+      {{ __demo_enroll_post.content | default(__demo_enroll_post.msg | default(''), true)
+        | truncate(500) }}
+  when: >-
+    not (__demo_enroll_post.status | default(0) == 200
+      and __demo_enroll_post.content | default('')
+        is search('"status"\\s*:\\s*"accepted"'))
+    and not (__demo_enroll_post.status | default(0) == 400
+      and __demo_enroll_post.content | default('')
+        is search('"error"\\s*:\\s*"ERR_DUPLICATE_(ORG|EDGE):'))

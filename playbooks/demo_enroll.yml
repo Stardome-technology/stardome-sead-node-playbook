@@ -1,0 +1,9 @@
+---
+# Enrolls a demo node's edge, once the org's offline machine has signed its
+# edge authorization and token-key authorization: posts the org genesis again
+# and both authorizations, then starts edge-service.
+- name: Enroll the demo edge
+  hosts: all
+  become: true
+  roles:
+    - role: stardome.sead_node.demo_enroll

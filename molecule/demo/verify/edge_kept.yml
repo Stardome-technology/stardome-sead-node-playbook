@@ -1,0 +1,100 @@
+---
+# Checks what a demo create keeps on the controller, in demo_keys_edge_dir:
+# only edge_id.hex, edge_public_key.hex and token_public_key.hex, which
+# enrollment needs, the ID equal to the EDGE_ID that the second create wrote
+# to .env and the token public key equal to the one it installed, both from
+# verify_demo_keys, and SHAKE256 of the edge public key equal to the ID; and
+# that no file there or in the controller's
+# async job results holds the edge's secret key, read from the key file the
+# create installed on the instance.
+- name: List the controller's edge directory
+  ansible.builtin.find:
+    paths: "{{ demo_keys_edge_dir }}"
+    file_type: any
+    hidden: true
+  register: verify_demo_edge_dir
+  delegate_to: localhost
+  become: false
+
+- name: Read the kept edge ID and public keys
+  ansible.builtin.slurp:
+    path: "{{ demo_keys_edge_dir }}/{{ item }}"
+  loop: [edge_id.hex, edge_public_key.hex, token_public_key.hex]
+  register: verify_demo_edge_kept
+  failed_when: false
+  delegate_to: localhost
+  become: false
+
+- name: Keep the kept edge ID and public keys
+  ansible.builtin.set_fact:
+    verify_demo_edge_id: >-
+      {{ verify_demo_edge_kept.results[0].content | default('') | b64decode | trim }}
+    verify_demo_edge_public: >-
+      {{ verify_demo_edge_kept.results[1].content | default('') | b64decode | trim }}
+    verify_demo_token_public: >-
+      {{ verify_demo_edge_kept.results[2].content | default('') | b64decode | trim }}
+
+- name: Compute SHAKE256 of the kept public key
+  # No module or filter computes SHAKE256, so Python's hashlib does.
+  ansible.builtin.command:
+    argv:
+      - python3
+      - -c
+      - >-
+        import hashlib, sys;
+        print(hashlib.shake_256(bytes.fromhex(sys.argv[1])).hexdigest(32))
+      - "{{ verify_demo_edge_public }}"
+  register: verify_demo_edge_shake
+  changed_when: false
+  failed_when: false
+  delegate_to: localhost
+  become: false
+
+- name: Read the edge signing key the create installed
+  ansible.builtin.slurp:
+    path: "{{ install_key_dir }}/edge_signing_key.hex"
+  register: verify_demo_edge_secret
+  failed_when: false
+  no_log: true
+
+- name: Find the controller's files that hold the edge's secret key
+  ansible.builtin.find:
+    paths:
+      - "{{ demo_keys_edge_dir }}"
+      - "{{ lookup('ansible.builtin.env', 'HOME') }}/.ansible_async"
+    contains: >-
+      {{ verify_demo_edge_secret.content | default('') | b64decode | trim
+        | regex_escape }}
+    read_whole_file: true
+  register: verify_demo_edge_leak
+  when: verify_demo_edge_secret.content is defined
+  delegate_to: localhost
+  become: false
+  no_log: true
+
+- name: Record the kept edge check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_demo_edge_files: >-
+      {{ verify_demo_edge_dir.files | default([]) | map(attribute='path')
+        | map('basename') | sort }}
+    verify_check: >-
+      After a demo create, the controller keeps in demo_keys_edge_dir only the
+      edge's ID, its public key and its token public key, the ID is the node's
+      EDGE_ID and SHAKE256 of the public key, the token public key is the
+      node's, and no file there or in the async job results holds the
+      edge's secret key; files: {{ verify_demo_edge_files | join(', ') or 'none' }},
+      kept ID: {{ verify_demo_edge_id or 'none' }}, node's EDGE_ID:
+      {{ verify_demo_keys.second.edge_id | default('') or 'none' }}, SHAKE256:
+      {{ verify_demo_edge_shake.stdout | default('') or 'none' }}, files holding
+      the secret key: {{ verify_demo_edge_leak.matched | default('unread') }}
+    verify_ok: >-
+      {{ verify_demo_edge_files
+          == ['edge_id.hex', 'edge_public_key.hex', 'token_public_key.hex']
+        and verify_demo_edge_id | length == 64
+        and verify_demo_edge_id == verify_demo_keys.second.edge_id | default('')
+        and verify_demo_edge_shake.stdout | default('') == verify_demo_edge_id
+        and verify_demo_token_public | length > 0
+        and verify_demo_token_public
+          == verify_demo_keys.second.token_public_key | default('')
+        and verify_demo_edge_leak.matched | default(1) == 0 }}

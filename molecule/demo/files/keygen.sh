@@ -1,9 +1,10 @@
 #!/bin/sh
 # Stands in for SEAD's keygen in the demo scenario, since one real keygen run
 # takes longer than CI's job allows. Takes keygen's --label and --oid, and
-# prints what keygen prints for OID 0x12, with a new random ID, secret key and
-# public key of keygen's lengths on every run. Like keygen, it prints the
-# secret key twice.
+# prints what keygen prints for OID 0x12, with a new random secret key and
+# public key of keygen's lengths on every run. Like keygen, it derives the ID
+# as the first 32 bytes of SHAKE256 over the public key, through Python's
+# hashlib, and prints the secret key twice.
 set -eu
 
 label=
@@ -28,9 +29,11 @@ random_hex() {
   od -A n -v -t x1 -N "$1" /dev/urandom | tr -d ' \n'
 }
 
-id=$(random_hex 32)
 secret_key=$(random_hex 2577)
 public_key=$(random_hex 68)
+id=$(python3 -c \
+  'import hashlib, sys; print(hashlib.shake_256(bytes.fromhex(sys.argv[1])).hexdigest(32))' \
+  "$public_key")
 
 printf 'Generating keypair (OID 0x12, XMSS-SHAKE256_20_256)...\n'
 printf 'Parameters: full_height=20\n'

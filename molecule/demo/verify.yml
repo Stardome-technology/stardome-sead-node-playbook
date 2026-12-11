@@ -4,8 +4,12 @@
 # stopping at the first. The first checks read the demo as the converge's
 # create left it. Then the demo is removed and created again by the README's
 # two commands, as an operator would, and the second create's keys are
-# compared with the first's. The secret check runs last, since its create
-# fails before the install. Verify loads no role, so it reads no role
+# compared with the first's, and the controller's copy of the edge's ID and
+# public key is checked. The enroll command then runs twice against a
+# stand-in for sead-core's events endpoint, since a throwaway org's genesis is
+# never accepted: once refused, verbosely, then accepted, which leaves
+# edge-service created but unhealthy. The secret check runs last, since its
+# create fails before the install. Verify loads no role, so it reads no role
 # default: the Compose project name and gossip-node's identity key are the
 # defaults the inventory leaves. It runs as root, since only root and the
 # containers' user can read the key files.
@@ -82,6 +86,60 @@
 
     - name: The second create's keys differ from the first's
       ansible.builtin.include_tasks: verify/differ.yml
+
+    - name: The controller keeps the edge's ID and public keys, and no secret key
+      ansible.builtin.include_tasks: verify/edge_kept.yml
+
+    - name: Read the stack's .env as the second create left it
+      ansible.builtin.slurp:
+        path: "{{ install_stack_dir }}/.env"
+      register: verify_demo_env_before
+      failed_when: false
+
+    - name: Start the stand-in for sead-core's events endpoint, refusing each event
+      ansible.builtin.include_tasks: tasks/events.yml
+      vars:
+        events_mode: refuse
+
+    - name: Run the enroll command verbosely, its org genesis refused
+      ansible.builtin.include_tasks: tasks/run.yml
+      vars:
+        run_playbook: demo_enroll
+        run_args: [-vvv]
+        run_no_log: true
+
+    - name: Keep the refused enroll run
+      ansible.builtin.set_fact:
+        verify_demo_refused_run: "{{ run_result }}"
+      no_log: true
+
+    - name: Read what the refusing stand-in received
+      ansible.builtin.include_tasks: tasks/received.yml
+
+    - name: With the org genesis refused, the enroll command stops and changes nothing
+      ansible.builtin.include_tasks: verify/enroll_refused.yml
+
+    - name: A verbose enroll run never prints the gateway's auth secret
+      ansible.builtin.include_tasks: verify/enroll_secret.yml
+
+    - name: Start the stand-in for sead-core's events endpoint, accepting each event
+      ansible.builtin.include_tasks: tasks/events.yml
+      vars:
+        events_mode: accept
+
+    - name: Run the enroll command
+      ansible.builtin.include_tasks: tasks/run.yml
+      vars:
+        run_playbook: demo_enroll
+
+    - name: Read what the accepting stand-in received
+      ansible.builtin.include_tasks: tasks/received.yml
+
+    - name: The enroll command posts the genesis and both authorizations, in order
+      ansible.builtin.include_tasks: verify/posted.yml
+
+    - name: The enroll command writes the edge profile's .env lines and starts edge-service
+      ansible.builtin.include_tasks: verify/enrolled.yml
 
     - name: A verbose create whose keygen runs fail never leaks a key
       ansible.builtin.include_tasks: verify/secret.yml

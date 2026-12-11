@@ -14,6 +14,12 @@
 # never reaches the production one. The firewall filters the interface that
 # the controller reaches the VM on, as the firewall scenario's inventory does.
 #
+# The create keeps the edge's ID and public key in the ephemeral directory.
+# The enroll command reads fixed fake envelopes from files/envelopes and posts
+# them to files/events.py, which verify starts on the instance, since a
+# throwaway org's genesis is never accepted. edge-service then can't become
+# healthy, so the command waits 60 seconds for it instead of 600.
+#
 # Each create generates new keys, so a second converge is never unchanged:
 # the sequence leaves out idempotence and check, and verify runs the create
 # again to show that the keys differ.
@@ -58,6 +64,12 @@ provisioner:
         remove_stack_dir: /opt/stardome-sead
         remove_key_dir: /opt/stardome-sead/keys
         remove_demo_org: true
+        demo_keys_edge_dir: >-
+          {{ lookup('ansible.builtin.env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}/demo-edge
+        demo_enroll_envelope_dir: >-
+          {{ lookup('ansible.builtin.env', 'MOLECULE_SCENARIO_DIRECTORY') }}/files/envelopes
+        demo_enroll_events_url: http://127.0.0.1:30180/events
+        demo_enroll_wait_timeout: 60
         demo_keys_keygen_command:
           - sh
           - >-

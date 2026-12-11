@@ -9,12 +9,23 @@ argument_specs:
         C(install_edge_signing_key), C(install_token_signing_key) and
         C(install_token_public_key) for the C(install) role that runs after
         it.
+      - It writes the edge's ID, its public key and its token public key,
+        never a secret key, to C(edge_id.hex), C(edge_public_key.hex) and
+        C(token_public_key.hex) in C(demo_keys_edge_dir) on the controller,
+        for the org's offline machine to sign the edge authorization and the
+        token-key authorization.
       - It fails, naming the variable, when the inventory sets
         C(install_edge_signing_key) or C(install_token_signing_key), so a
         demo create never installs a key it didn't generate.
       - It deletes the controller's async job results, which hold what each
         keygen run printed, whether the runs succeed or fail.
     options:
+      demo_keys_edge_dir:
+        type: path
+        required: true
+        description:
+          - The directory on the controller where each create writes the
+            edge's ID and public keys.
       demo_keys_keygen_image:
         type: str
         # renovate: datasource=docker depName=ghcr.io/stardome-technology/stardome-sead/keygen
