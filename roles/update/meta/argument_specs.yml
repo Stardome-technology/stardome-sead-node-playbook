@@ -13,12 +13,29 @@ argument_specs:
         and records beside the backup the commit, the images and the Compose
         files the node ran before, and each table's row count. It then pulls
         the new images, runs the C(install) role, counts the rows again, and
-        fails, naming the table, when a table lost rows.
+        fails, naming the table, when a table lost rows. Before it fails, it
+        writes C(update-result), holding C(failed), into that backup's
+        directory.
       - It refuses, changing nothing, when C(install_compose_project_name)
         isn't C(stardome-sead), since the backup script reads only that
         project's volumes, or when the stack's directory holds no
         C(.sead-ref), since the backup couldn't record the commit the node
         runs.
+      - It refuses, changing nothing, at any C(install_sead_ref), when the
+        newest backup the role took under C(update_backup_dir), one that
+        holds C(pre-update-commit), holds C(update-result) with C(failed).
+        Roll back from that backup with the C(stardome.sead_node.rollback)
+        playbook, then, once the rollback's C(row-counts-rollback) matches
+        the backup's C(row-counts-before), delete C(update-result) by hand.
+        Nothing deletes it for you.
+      - When the failed update crossed the token-key cutover, the rollback
+        refuses, and no C(row-counts-rollback) appears. Delete
+        C(update-result) by hand only once each table has at least as many
+        rows as in the backup's C(row-counts-before).
+      - It refuses, changing nothing, when the C(compose.yaml) at
+        C(install_sead_ref) mounts the token key pair of stardome-sead's
+        token-key cutover and C(install_token_signing_key) or
+        C(install_token_public_key) isn't set.
     options:
       update_backup_dir:
         type: path

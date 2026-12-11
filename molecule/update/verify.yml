@@ -8,8 +8,9 @@
 # in check mode, which changes nothing, then while a row is deleted, which
 # fails it, then again after that failure, which it refuses, then with the
 # enrolled edge's input, which leaves the stack degraded, then at a ref after
-# the token-key cutover with no token key, which it refuses before it reads
-# the stack, in this order. Verify loads no role, so it reads no role default:
+# the token-key cutover, in check mode with both token keys, which it lets
+# through, and with no token key, which it refuses before it changes
+# anything, in this order. Verify loads no role, so it reads no role default:
 # the refs and paths are literals here. It runs as root, since only root can
 # read the volumes and the backup.
 - name: Verify
@@ -103,6 +104,9 @@
 
     - name: An update with the enrolled edge's input keeps the edge profile in .env
       ansible.builtin.include_tasks: verify/enrolled.yml
+
+    - name: A ref after the cutover with both token keys gets past the token key check
+      ansible.builtin.include_tasks: verify/token_keys_set.yml
 
     - name: A ref after the cutover with no token key fails the role before it changes anything
       ansible.builtin.include_tasks: verify/no_token_keys.yml

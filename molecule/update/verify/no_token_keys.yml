@@ -2,10 +2,10 @@
 # Checks that the role, run at a ref after stardome-sead's token-key cutover
 # with no token key set, as this scenario's inventory sets none, fails naming
 # both token key inputs, and changes nothing: no new backup, and the stack's
-# Compose files stay as they were, with an update pending. The update_cutover
-# scenario's converge, with both token keys set, is its positive control. A
-# dynamic include passes neither ignore_errors nor register to the role's
-# tasks, so rescue catches the failure and keeps its message.
+# Compose files stay as they were, with an update pending. token_keys_set.yml,
+# run just before it, is its positive control. A dynamic include passes
+# neither ignore_errors nor register to the role's tasks, so rescue catches
+# the failure and keeps its message.
 - name: Make an update pending
   ansible.builtin.include_tasks: pending.yml
 
