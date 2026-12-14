@@ -21,13 +21,13 @@ argument_specs:
     options:
       install_sead_ref:
         type: str
-        default: da127de659a42342fc705449a435d9dd14d6d9de
+        default: 8e47c77d176540c21b941aca53745783156993a0
         description:
           - The stardome-sead commit whose C(compose.yaml) and
             C(compose.production.yaml) the role installs, a full SHA.
           - The default comes after stardome-sead's token-key cutover, so
             the role writes the edge's token keys and no org key. Before
-            moving a node to it, run sead-core 1.4.0 or later on every node.
+            moving a node to it, run sead-core 1.4.2 or later on every node.
             C(47e799c2789c2ad9c9f0a5f5684ed972fbcd846e), from before the
             cutover, keeps the org's keys on the edge.
       install_stack_dir:
