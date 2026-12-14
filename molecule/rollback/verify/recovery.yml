@@ -1,0 +1,128 @@
+---
+# Checks the recovery the README gives an operator who, after a failed update,
+# ran the install role at the earlier ref instead of the rollback: the install
+# role at the ref the node was updated to, then the rollback. Starts from what
+# that operator's node holds: the inventory's ref's Compose files and
+# containers, as the rerun with every row there left them, update-result in
+# the update's backup, and rows in sead.db, sourcedata.db and pin-service.db
+# that the backup doesn't hold, which this file adds. Counts the rows before
+# the recovery too, so the check fails when the later rows were never there.
+# The rerun with every row there shows what the rollback does without the
+# install role's run: it only counts the rows. Leaves the stack at the
+# inventory's ref with the pre-update rows, as it found it. A dynamic include
+# passes neither ignore_errors nor register to the role's tasks, so rescue
+# catches a failure and keeps its message.
+- name: Mark the update's backup before the recovery
+  ansible.builtin.include_tasks: mark.yml
+
+# No module of ansible-core writes to an SQLite database, so Python does.
+- name: Add rows the backup doesn't hold to a table of each database
+  ansible.builtin.command:
+    argv:
+      - python3
+      - -c
+      - |
+        import sqlite3, sys
+        db = sqlite3.connect(sys.argv[1])
+        db.executescript(sys.argv[2])
+        db.close()
+      - "{{ verify_rollback_volumes }}/stardome-sead_{{ item.volume }}/_data/{{ item.db }}"
+      - "{{ item.sql }}"
+  changed_when: true
+  loop:
+    - db: sead.db
+      volume: sead_core_data
+      sql: >-
+        INSERT INTO dag_edges VALUES (x'aa', x'ff');
+    - db: sourcedata.db
+      volume: sourcedata_data
+      sql: >-
+        INSERT INTO disclosure_audit
+        (payload_hash, requester, scope, outcome, timestamp) VALUES
+        (x'04', x'04', 'molecule', 'later', 0);
+    - db: pin-service.db
+      volume: pin_data
+      sql: >-
+        INSERT INTO molecule_stand_in VALUES ('written before the recovery');
+  loop_control:
+    label: "{{ item.db }}"
+
+- name: Count the rows before the recovery
+  ansible.builtin.include_tasks: live.yml
+
+- name: Keep the rows before the recovery
+  ansible.builtin.set_fact:
+    verify_rollback_recovery_before: "{{ verify_rollback_live }}"
+
+- name: Read edge.db's checksum before the recovery
+  ansible.builtin.stat:
+    path: "{{ verify_rollback_volumes }}/stardome-sead_edge_data/_data/edge.db"
+    checksum_algorithm: sha256
+  register: verify_rollback_recovery_edge_before
+
+- name: Recover as the README says
+  block:
+    - name: Run the install role with install_sead_ref {{ verify_rollback_new_ref }}
+      ansible.builtin.include_role:
+        name: install
+      # The ref is the install role's own input, which the inventory keeps at
+      # the ref to roll back to.
+      vars:
+        install_sead_ref: "{{ verify_rollback_new_ref }}"  # noqa: var-naming[no-role-prefix]
+
+    - name: Roll back to the inventory's ref
+      ansible.builtin.include_role:
+        name: rollback
+
+    - name: Keep that neither role failed
+      ansible.builtin.set_fact:
+        verify_rollback_recovery_msg: ""
+  rescue:
+    - name: Keep the failure's message
+      ansible.builtin.set_fact:
+        verify_rollback_recovery_msg: >-
+          {{ ansible_failed_result.msg | default('failed with no message') }}
+
+- name: Read the state after the recovery
+  ansible.builtin.include_tasks: state.yml
+
+- name: Read edge.db's checksum after the recovery
+  ansible.builtin.stat:
+    path: "{{ verify_rollback_volumes }}/stardome-sead_edge_data/_data/edge.db"
+    checksum_algorithm: sha256
+  register: verify_rollback_recovery_edge_after
+
+- name: Read whether the recovery left update-result
+  ansible.builtin.stat:
+    path: "{{ verify_rollback_backup }}/update-result"
+  register: verify_rollback_recovery_marker
+
+- name: Record the recovery check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_check: >-
+      After an install at the earlier ref instead of the rollback, the install
+      role at the newer ref and then the rollback finish without failing,
+      leave dag_edges at its 2 pre-update rows, disclosure_audit at its 3 and
+      pin-service.db's stand-in table at its 1, without the later rows, leave
+      edge.db as it was, delete update-result, and leave the Compose files of
+      stardome-sead {{ install_sead_ref }}
+    verify_ok: >-
+      {{ verify_rollback_recovery_msg == ''
+        and verify_rollback_recovery_before['sead.db dag_edges'] | default(-1) == 3
+        and verify_rollback_recovery_before['sourcedata.db disclosure_audit']
+          | default(-1) == 4
+        and verify_rollback_recovery_before['pin-service.db molecule_stand_in']
+          | default(-1) == 2
+        and verify_rollback_state.rows['sead.db dag_edges'] | default(-1) == 2
+        and verify_rollback_state.rows['sourcedata.db disclosure_audit']
+          | default(-1) == 3
+        and verify_rollback_state.rows['pin-service.db molecule_stand_in']
+          | default(-1) == 1
+        and verify_rollback_recovery_edge_before.stat.exists
+        and verify_rollback_recovery_edge_after.stat.checksum | default('')
+          == verify_rollback_recovery_edge_before.stat.checksum | default('none')
+        and not verify_rollback_recovery_marker.stat.exists
+        and verify_rollback_state.files
+          == [verify_rollback_old['compose.yaml'],
+            verify_rollback_old['compose.production.yaml']] }}
