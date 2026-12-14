@@ -849,8 +849,9 @@ SEAD's runbook allows a rollback only to release 1.4.2 or later. Don't roll a
 node back to 1.4.0 or 1.4.1 in particular, since both can refuse to start, as
 [`update`](#update) describes. When the node ran a release before 1.4.2, update
 it to a later release that fixes the problem instead. If the failed update left
-`update-result` in its backup, first delete that file by hand, as
-[`update`](#update) says for an update that you choose not to roll back.
+`update-result` in its backup, a table lost rows, and the `update` role refuses
+to run. Delete that file by hand only in the two cases that
+[`update`](#update) gives.
 
 The role takes the `install` role's variables, and runs that role to install
 the previous files and start the stack. When the stack's Compose files are
