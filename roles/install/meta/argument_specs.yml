@@ -100,8 +100,17 @@ argument_specs:
         type: bool
         default: false
         description:
-          - Whether the edge is authorized, once SEAD's install procedure has
-            authorized it and seeded C(edge.db) by hand.
+          - Whether the edge is enrolled. Set it to true once you have
+            posted the edge's authorization and, at a commit from after the
+            token-key cutover, its token key's authorization, as the
+            README's "Enroll the edge" section describes.
+          - At a commit from after the cutover, never copy
+            C(org-key-index.db), which holds the org's secret key, to the
+            host. edge-service creates its own C(edge.db).
+          - At a commit from before the cutover, which that section covers
+            only for the org's first edge, first copy C(org-key-index.db)
+            into the C(stardome-sead_edge_data) volume as C(edge.db), once
+            the last signing command has exited.
           - When true, C(.env) sets C(COMPOSE_PROFILES) to C(edge), so the
             stack starts with edge-service, and the gateway's health check,
             C(GATEWAY_HEALTH_BACKENDS), includes it. When false, both leave
