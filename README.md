@@ -705,9 +705,14 @@ If the update fails because a table lost rows, roll it back with the
 no table has fewer rows than in `row-counts-before`. Until then, every run of
 the `update` role fails, naming that file, and changes nothing. That includes
 a run at the commit the node ran before the update. If the rollback stops
-halfway, run it again: an update at that point would take a new backup, and a
-later rollback would restore that one instead of the one taken before the
-failed update.
+halfway, run it again, and don't delete `update-result` by hand: without it,
+an update would take a new backup, and a later rollback would restore that one
+instead of the one taken before the failed update.
+
+Don't run the `install` playbook at the earlier commit instead of the
+rollback. It restores no database, and the `rollback` role then finds the
+stack already at that commit, so it only counts the rows. If you did, run
+`install` at the commit you updated to, then run the rollback.
 
 Delete `update-result` by hand in two cases only:
 

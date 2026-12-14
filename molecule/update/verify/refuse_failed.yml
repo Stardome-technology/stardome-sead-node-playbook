@@ -32,8 +32,9 @@
 - name: List the backups after the rerun
   ansible.builtin.include_tasks: backups.yml
 
-# The operator deletes the marker once the rollback has finished, so the
-# checks after this one run with no failed update pending.
+# The rollback role deletes the marker once its row counts pass. This scenario
+# runs no rollback, so the marker goes here, and the checks after this one run
+# with no failed update pending.
 - name: Delete the failed backup's update-result
   ansible.builtin.file:
     path: "{{ verify_update_failed_backups | last }}/update-result"
