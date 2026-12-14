@@ -6,8 +6,11 @@
 # show that the stack came up at that ref or that no table lost rows. Its
 # message tells the operator how to count each table's rows on the host, what
 # to compare them with when there is no backup, and what to do when rows are
-# missing. A dynamic include passes neither ignore_errors nor register to the
-# role's tasks, so rescue catches the failure and keeps its message.
+# missing. Three more checks read the same message: that it compares the count
+# with the newest backup before install runs, names what row_counts needs, and
+# keeps the operator from running the runbook step's whole block. A dynamic
+# include passes neither ignore_errors nor register to the role's tasks, so
+# rescue catches the failure and keeps its message.
 - name: Leave the org's key files over
   ansible.builtin.include_tasks: put_back.yml
 
@@ -59,3 +62,38 @@
         and verify_update_backups == verify_update_left_backups
         and verify_update_keys['org_signing_key.hex'] | default(false)
         and verify_update_keys['org_public_key.hex'] | default(false) }}
+
+- name: Record the check that the message compares with the backup first
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_check: >-
+      The left-over rerun's message says to compare the first count with
+      row-counts-before in the newest backup before running install, and to
+      stop there when a table has fewer rows or is gone
+    verify_ok: >-
+      {{ verify_update_left_msg is search(
+          'holds a backup, compare .*row-counts-before in the newest one that '
+          ~ 'holds it before you run the stardome\.sead_node\.install playbook\. '
+          ~ "When a table has fewer rows or is gone, stop there: don't run install") }}
+
+- name: Record the check that the message names what row_counts needs
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_check: >-
+      The left-over rerun's message says in one sentence that row_counts needs
+      sqlite3 on the host, installed if missing, and access to Docker
+    verify_ok: >-
+      {{ verify_update_left_msg is search(
+          'needs sqlite3 on the host[^.]*install[^.]*missing[^.]*Docker') }}
+
+- name: Record the check that the message names only the function
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_check: >-
+      The left-over rerun's message says to run only the row_counts function,
+      not step 3's whole block, whose last line writes row-counts-before into
+      $BACKUP
+    verify_ok: >-
+      {{ verify_update_left_msg is search(
+          "only that function, not the step's whole block, "
+          ~ 'whose last line writes row-counts-before into \$BACKUP') }}
