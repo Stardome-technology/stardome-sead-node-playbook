@@ -5,18 +5,19 @@
 # rollback left it, and the update's backup it restored from. The next check
 # stops the stack and runs the role again, which starts it. The next ones run
 # the role again with the stack running: with rows lost, which fails it, with
-# every row there, then with no backup it can compare the rows with, which it
-# refuses. The last checks run the role again with a rollback pending, which
-# each sets up by putting another ref's Compose files in the stack's
-# directory: with another project name, which it refuses, then toward a ref no
-# backup starts from, from a backup that lacks its files, and from a backup
-# whose images the ref doesn't give back, which it refuses too, then in check
-# mode, which changes nothing, then from an edge-service with no version,
-# which it refuses, between two refs after the token-key cutover, which it
-# doesn't refuse for the cutover, and across the cutover, which it refuses.
-# Verify loads no role, so it reads no role default: the refs and paths are
-# literals here. It runs as root, since only root can read the volumes and the
-# backup.
+# every row there, then, for the README's recovery from an install at the
+# earlier ref, after the install role has put the node back at the newer ref,
+# then with no backup it can compare the rows with, which it refuses. The last
+# checks run the role again with a rollback pending, which each sets up by
+# putting another ref's Compose files in the stack's directory: with another
+# project name, which it refuses, then toward a ref no backup starts from, from
+# a backup that lacks its files, and from a backup whose images the ref doesn't
+# give back, which it refuses too, then in check mode, which changes nothing,
+# then from an edge-service with no version, which it refuses, between two refs
+# after the token-key cutover, which it doesn't refuse for the cutover, and
+# across the cutover, which it refuses. Verify loads no role, so it reads no
+# role default: the refs and paths are literals here. It runs as root, since
+# only root can read the volumes and the backup.
 - name: Verify
   hosts: all
   gather_facts: false
@@ -109,6 +110,9 @@
 
     - name: A rerun with the stack running and every row there deletes update-result
       ansible.builtin.include_tasks: verify/running_passes.yml
+
+    - name: The README's recovery from an install at the earlier ref restores the pre-update rows
+      ansible.builtin.include_tasks: verify/recovery.yml
 
     - name: With the stack running, a backup that lacks row-counts-before fails the role
       ansible.builtin.include_tasks: verify/running_incomplete.yml
