@@ -576,12 +576,18 @@ The default `install_sead_ref` comes after SEAD's
 [token-key cutover](https://github.com/Stardome-technology/stardome-sead/blob/8e47c77d176540c21b941aca53745783156993a0/docs/token-key-cutover.md),
 so the role puts no org key on the host. Before you move a node to it, run
 sead-core 1.4.2 or later on every node, and mint and authorize the edge's
-token key, as steps 0 to 2 of the cutover order describe. To keep a node on
-the layout from before the cutover, set `install_sead_ref` to
+token key, as steps 0 to 2 of the cutover order describe. Step
+[3c-bis of SEAD's README](https://github.com/Stardome-technology/stardome-sead/blob/8e47c77d176540c21b941aca53745783156993a0/README.md#3c-bis--authorize-the-token-key-tokensigningkeyauthorization)
+shows how to sign and post the authorization.
+
+To keep a node on the layout from before the cutover, set `install_sead_ref` to
 `47e799c2789c2ad9c9f0a5f5684ed972fbcd846e`, and set `install_org_signing_key`
 and `install_org_public_key` instead of the token keys. The role then writes
 the org's signing key on every host that it runs on, so run it only on the
-org's edge hosts.
+org's edge hosts. Once you start step 2 of the cutover order for the org, don't
+run the role with `install_edge_authorized` set to `true` on a node that stays
+at that commit: the role starts edge-service again, which signs with the org's
+key and can reuse a leaf.
 
 At a commit from before SEAD 1.4.2, such as that one, a fresh install's CID
 tracker doesn't start, since root owns pin-service's `/data`. To fix it, update
@@ -592,8 +598,8 @@ across the cutover, it deletes `org_signing_key.hex` and `org_public_key.hex`
 from `install_key_dir`, as step 4 of the cutover order requires. When you move
 a node across the cutover with this role instead, delete both files by hand;
 until you do, the `update` role fails at the same `install_sead_ref`, naming
-them. After you move a node back, the token key files stay, and the stack
-ignores them.
+them. Never move a node back across the cutover, since its edge would sign with
+the org's key again and can reuse a leaf.
 
 The role creates no directory. It writes into the stack's directory, `keys/`
 and `secrets/`, which the `directories` and `gateway_tls` roles create, and
@@ -638,11 +644,11 @@ in SEAD's
 describes. The step has you stop edge-service on every edge of the org, and
 keep it stopped until that edge runs 1.4.2 or later with its token key.
 
-Rotate the org's key only when that step says to: when the `edge.db` of an edge
-that signed with the org's key is lost or was restored from a backup. The org
-then gets a new ID, and each edge that the rotation covers gets a new ID, new
-keys, and its authorizations. Set the new values in your inventory, and for
-those edges do only the last of the following steps.
+If that step has you rotate the org's key, because the `edge.db` of an edge that
+signed with it is lost or was restored from a backup, the org gets a new ID, and
+each edge that the rotation covers gets a new ID, new keys, and its
+authorizations. Set the new values in your inventory, and for those edges do
+only the last of the following steps.
 
 At a commit from after the cutover, enroll the edge as follows. Run every
 signing command on the offline machine that holds the org's key, with the same
@@ -737,10 +743,12 @@ describes.
 
 Do steps 0 to 2 of the cutover order before the update: run sead-core 1.4.2 or
 later on every node, mint the edge's token key, and authorize it with the org's
-key. The authorization stays a hand step on the offline machine that holds the
-org's key, as the cutover order describes, and no role runs it. Then set
-`install_token_signing_key` and `install_token_public_key` in your inventory,
-and move `install_sead_ref`.
+key. No role does step 0 alone, since each role moves all of a node's images
+together. The authorization stays a hand step too: sign it on the offline
+machine that holds the org's key, then post it to sead-core, as step
+[3c-bis of SEAD's README](https://github.com/Stardome-technology/stardome-sead/blob/8e47c77d176540c21b941aca53745783156993a0/README.md#3c-bis--authorize-the-token-key-tokensigningkeyauthorization)
+describes. Then set `install_token_signing_key` and `install_token_public_key`
+in your inventory, and move `install_sead_ref`.
 
 The role fails, naming both variables, and changes nothing, when the Compose
 files at `install_sead_ref` come after the cutover and
@@ -837,10 +845,12 @@ backup. Then run the `rollback` playbook:
 ansible-playbook -i inventory.yml stardome.sead_node.rollback
 ```
 
-Don't roll a node back to a commit that pins edge-service 1.4.0 or 1.4.1. Both
-can refuse to start, as [`update`](#update) describes. When the node ran one of
-them before the update, update it to a later release that fixes the problem
-instead.
+SEAD's runbook allows a rollback only to release 1.4.2 or later. Don't roll a
+node back to 1.4.0 or 1.4.1 in particular, since both can refuse to start, as
+[`update`](#update) describes. When the node ran a release before 1.4.2, update
+it to a later release that fixes the problem instead. If the failed update left
+`update-result` in its backup, first delete that file by hand, as
+[`update`](#update) says for an update that you choose not to roll back.
 
 The role takes the `install` role's variables, and runs that role to install
 the previous files and start the stack. When the stack's Compose files are
