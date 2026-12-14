@@ -563,6 +563,10 @@ and `install_org_public_key` instead of the token keys. The role then writes
 the org's signing key on every host that it runs on, so run it only on the
 org's edge hosts.
 
+At a commit from before SEAD 1.4.2, such as that one, a fresh install's CID
+tracker doesn't start, since root owns pin-service's `/data`. To fix it, update
+the node to SEAD 1.4.2.
+
 The role deletes no key file. When the [`update`](#update) role moves a node
 across the cutover, it deletes `org_signing_key.hex` and `org_public_key.hex`
 from `install_key_dir`, as step 4 of the cutover order requires. When you move
@@ -663,13 +667,27 @@ since the Compose files alone don't show that the update finished, and the
 stack may still run the commit before it. First count each table's rows on the
 host with the `row_counts` function in step 3 of SEAD's
 [update runbook](https://github.com/Stardome-technology/stardome-sead/blob/main/docs/update-runbook.md#3-count-every-tables-rows),
-and keep the output. When `update_backup_dir` holds no backup, as on a node
-moved across the cutover with the `install` playbook, that count is the only
-one to compare with. Then set `install_token_signing_key` and
-`install_token_public_key`, run the `install` playbook, which starts the stack
-at `install_sead_ref`, and count again. Compare each table's rows with your
-first count, and with `row-counts-before` in the newest backup under
-`update_backup_dir` if there is one. When every table has at least as many
+and keep the output. Copy and run only that function, not the step's whole
+block, whose last line writes `row-counts-before` into `$BACKUP` and can
+overwrite a backup's counts. The function needs `sqlite3` on the host, which
+you install if it's missing, and access to Docker.
+
+When `update_backup_dir` holds a backup, compare each table's rows with
+`row-counts-before` in the newest one that holds it before you run the
+`install` playbook. When a table has fewer rows or is gone, stop there: don't
+run `install`, take no further writes, and keep the files. The stack may still
+run the commit in that backup's `pre-update-commit`, so a rollback may still be
+possible. The [`rollback`](#rollback) role accepts that commit, set as
+`install_sead_ref`, only when it pins edge-service 1.4.0 or later. It refuses a
+commit from before the cutover, since the Compose files are already those from
+after it. When `update_backup_dir` holds no backup with `row-counts-before`, as
+on a node moved across the cutover with the `install` playbook, your first
+count is the only one to compare with.
+
+Then set `install_token_signing_key` and `install_token_public_key`, run the
+`install` playbook, which starts the stack at `install_sead_ref`, and count
+again. Compare each table's rows with your first count, and with that
+`row-counts-before` if there is one. When every table has at least as many
 rows, delete the files by hand. When a table has fewer rows or is gone, the
 update lost data: take no further writes, keep the files, and don't update
 again until you understand why, since the [`rollback`](#rollback) role refuses
