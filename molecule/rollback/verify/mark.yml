@@ -1,0 +1,10 @@
+---
+# Puts update-result, holding failed, in the update's backup, as the update
+# role does when its row count fails. Reads verify_rollback_backup.
+- name: Mark the update's backup as a failed update's
+  ansible.builtin.copy:
+    content: "failed\n"
+    dest: "{{ verify_rollback_backup }}/update-result"
+    owner: root
+    group: root
+    mode: "0644"

@@ -1,0 +1,19 @@
+---
+# Checks that the update role still refuses after a rollback that failed its
+# row count, naming the marker the rollback left. Runs right after the rerun
+# with rows lost and reads its verify_rollback_running_lost_msg, so a rollback
+# that didn't fail fails this check too. The update role's run after the
+# converge's rollback is its positive control.
+- name: Run the update role after the failed rollback
+  ansible.builtin.include_tasks: update.yml
+
+- name: Record the still refused update check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_check: >-
+      After a rollback that fails its row count, the update role refuses,
+      naming the backup's update-result
+    verify_ok: >-
+      {{ verify_rollback_running_lost_msg is search('fewer rows')
+        and verify_rollback_backup ~ '/update-result'
+          in verify_rollback_update_msg }}

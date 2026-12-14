@@ -1,0 +1,22 @@
+---
+# Checks that the converge's rollback, whose row counts passed, deleted the
+# update-result the converge put in the update's backup, so a later run of the
+# update role isn't refused for it. Reads verify_rollback_backup.
+- name: Read whether the update's backup holds update-result
+  ansible.builtin.stat:
+    path: "{{ verify_rollback_backup }}/update-result"
+  register: verify_rollback_unmarked
+
+- name: Run the update role after the rollback
+  ansible.builtin.include_tasks: update.yml
+
+- name: Record the deleted marker check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_check: >-
+      After a rollback whose row counts pass, the update's backup holds no
+      update-result and the update role isn't refused
+    verify_ok: >-
+      {{ verify_rollback_backup | length > 0
+        and not verify_rollback_unmarked.stat.exists
+        and verify_rollback_update_msg == '' }}

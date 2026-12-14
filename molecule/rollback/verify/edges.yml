@@ -1,0 +1,18 @@
+---
+# Runs verify_rollback_edges_sql, SQL that changes sead.db's dag_edges, on
+# sead.db in its volume.
+#
+# No module of ansible-core writes to an SQLite database, so Python does.
+- name: Change the rows of sead.db's dag_edges
+  ansible.builtin.command:
+    argv:
+      - python3
+      - -c
+      - |
+        import sqlite3, sys
+        db = sqlite3.connect(sys.argv[1])
+        db.executescript(sys.argv[2])
+        db.close()
+      - "{{ verify_rollback_volumes }}/stardome-sead_sead_core_data/_data/sead.db"
+      - "{{ verify_rollback_edges_sql }}"
+  changed_when: true

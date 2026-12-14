@@ -1,0 +1,65 @@
+---
+# Checks that rerunning the role with the Compose files already the
+# inventory's ref's, the stack running and every row there counts the rows,
+# deletes update-result, and leaves the Compose files, the containers and the
+# rows as they were. Puts the two pre-update rows back into dag_edges first.
+# A dynamic include passes neither ignore_errors nor register to the role's
+# tasks, so rescue catches a failure and keeps its message.
+- name: Put the pre-update rows back into dag_edges
+  ansible.builtin.include_tasks: edges.yml
+  vars:
+    verify_rollback_edges_sql: >-
+      DELETE FROM dag_edges;
+      INSERT INTO dag_edges VALUES (x'aa', x'bb'), (x'aa', x'cc');
+
+- name: Mark the update's backup before the rerun
+  ansible.builtin.include_tasks: mark.yml
+
+- name: Read the state before the rerun
+  ansible.builtin.include_tasks: state.yml
+
+- name: Keep the state before the rerun
+  ansible.builtin.set_fact:
+    verify_rollback_running_passes_before: "{{ verify_rollback_state }}"
+
+- name: Rerun the role with every row there
+  block:
+    - name: Rerun the role with the stack running
+      ansible.builtin.include_role:
+        name: rollback
+
+    - name: Keep that the role didn't fail
+      ansible.builtin.set_fact:
+        verify_rollback_running_passes_msg: ""
+  rescue:
+    - name: Keep the failure's message
+      ansible.builtin.set_fact:
+        verify_rollback_running_passes_msg: >-
+          {{ ansible_failed_result.msg | default('failed with no message') }}
+
+- name: Read the state after the rerun
+  ansible.builtin.include_tasks: state.yml
+
+- name: Read the counts after the rerun
+  ansible.builtin.include_tasks: counts.yml
+  vars:
+    verify_rollback_counts_file: "{{ verify_rollback_backup }}/row-counts-rollback"
+
+- name: Read whether the rerun left update-result
+  ansible.builtin.stat:
+    path: "{{ verify_rollback_backup }}/update-result"
+  register: verify_rollback_running_passes_marker
+
+- name: Record the rerun with every row check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_check: >-
+      Rerun with the stack running and every row there, the role finishes
+      without failing, writes row-counts-rollback with dag_edges at 2, deletes
+      update-result, and leaves the Compose files, the containers and the rows
+      as they were
+    verify_ok: >-
+      {{ verify_rollback_running_passes_msg == ''
+        and verify_rollback_counts['sead.db dag_edges'] | default(-1) == 2
+        and not verify_rollback_running_passes_marker.stat.exists
+        and verify_rollback_state == verify_rollback_running_passes_before }}

@@ -3,15 +3,17 @@
 # end, so one run reports each failed check with its own message instead of
 # stopping at the first. The first checks read the node as the converge's
 # rollback left it, and the update's backup it restored from. The next check
-# stops the stack and runs the role again, which starts it. The last checks
-# run the role again with a rollback pending, which each sets up by putting
-# another ref's Compose files in the stack's directory: with another project
-# name, which it refuses, then toward a ref no backup starts from, from a
-# backup that lacks its files, and from a backup whose images the ref doesn't
-# give back, which it refuses too, then in check mode, which changes nothing,
-# then from an edge-service with no version, which it refuses, between two
-# refs after the token-key cutover, which it doesn't refuse for the cutover,
-# and across the cutover, which it refuses.
+# stops the stack and runs the role again, which starts it. The next ones run
+# the role again with the stack running: with rows lost, which fails it, with
+# every row there, then with no backup it can compare the rows with, which it
+# refuses. The last checks run the role again with a rollback pending, which
+# each sets up by putting another ref's Compose files in the stack's
+# directory: with another project name, which it refuses, then toward a ref no
+# backup starts from, from a backup that lacks its files, and from a backup
+# whose images the ref doesn't give back, which it refuses too, then in check
+# mode, which changes nothing, then from an edge-service with no version,
+# which it refuses, between two refs after the token-key cutover, which it
+# doesn't refuse for the cutover, and across the cutover, which it refuses.
 # Verify loads no role, so it reads no role default: the refs and paths are
 # literals here. It runs as root, since only root can read the volumes and the
 # backup.
@@ -93,8 +95,26 @@
     - name: The restore brings back pin-service.db when the backup holds it
       ansible.builtin.include_tasks: verify/pin_service.yml
 
+    - name: A rollback whose row counts pass deletes update-result, and an update isn't refused
+      ansible.builtin.include_tasks: verify/unmarked.yml
+
     - name: A rerun with the stack stopped starts it and restores nothing again
       ansible.builtin.include_tasks: verify/rerun.yml
+
+    - name: A rerun with the stack running counts the rows and fails when a table lost some
+      ansible.builtin.include_tasks: verify/running_lost.yml
+
+    - name: An update after a rollback that failed its row count is still refused
+      ansible.builtin.include_tasks: verify/still_refused.yml
+
+    - name: A rerun with the stack running and every row there deletes update-result
+      ansible.builtin.include_tasks: verify/running_passes.yml
+
+    - name: With the stack running, a backup that lacks row-counts-before fails the role
+      ansible.builtin.include_tasks: verify/running_incomplete.yml
+
+    - name: With the stack running at a ref no backup starts from, the role fails, naming it
+      ansible.builtin.include_tasks: verify/running_no_backup.yml
 
     - name: Another project name fails the role, naming it, before it changes anything
       ansible.builtin.include_tasks: verify/project.yml

@@ -1,0 +1,67 @@
+---
+# Checks that the role, with the Compose files already the inventory's ref's
+# and the stack running, refuses when the newest backup that starts from that
+# ref holds no row-counts-before, since it has no counts to compare with, and
+# changes nothing. That backup, newer than the update's, goes after the check,
+# so the later checks find the update's. The rerun with every row there is its
+# positive control. A dynamic include passes neither ignore_errors nor
+# register to the role's tasks, so rescue catches the failure and keeps its
+# message.
+- name: Create a backup newer than the update's
+  ansible.builtin.file:
+    path: "{{ verify_rollback_newer_backup }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Record the inventory's ref in the newer backup, and nothing else
+  ansible.builtin.copy:
+    content: "{{ install_sead_ref }}\n"
+    dest: "{{ verify_rollback_newer_backup }}/pre-update-commit"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Read the state before the run
+  ansible.builtin.include_tasks: state.yml
+
+- name: Keep the state before the run
+  ansible.builtin.set_fact:
+    verify_rollback_running_incomplete_before: "{{ verify_rollback_state }}"
+
+- name: Run the role with the stack running and the backup incomplete
+  block:
+    - name: Run the role with the incomplete backup the newest
+      ansible.builtin.include_role:
+        name: rollback
+
+    - name: Keep that the role didn't fail
+      ansible.builtin.set_fact:
+        verify_rollback_running_incomplete_msg: ""
+  rescue:
+    - name: Keep the failure's message
+      ansible.builtin.set_fact:
+        verify_rollback_running_incomplete_msg: >-
+          {{ ansible_failed_result.msg | default('failed with no message') }}
+  always:
+    - name: Delete the incomplete backup
+      ansible.builtin.file:
+        path: "{{ verify_rollback_newer_backup }}"
+        state: absent
+
+- name: Read the state after the run
+  ansible.builtin.include_tasks: state.yml
+
+- name: Record the running stack's incomplete backup check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_check: >-
+      With the stack already running at the pinned ref and a newest backup
+      that holds no row-counts-before, the role fails naming the backup and
+      row-counts-before and leaves the Compose files, the containers and the
+      rows as they were
+    verify_ok: >-
+      {{ verify_rollback_running_incomplete_msg is search(verify_rollback_newer_backup)
+        and verify_rollback_running_incomplete_msg is search('row-counts-before')
+        and verify_rollback_state == verify_rollback_running_incomplete_before }}
