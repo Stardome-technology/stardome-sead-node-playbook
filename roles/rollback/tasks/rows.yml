@@ -1,0 +1,61 @@
+---
+# Counts every table's rows into row-counts-rollback in __rollback_backup,
+# fails when a table has fewer than in row-counts-before, and, once none has,
+# deletes the marker of a failed update. The update role refuses every run
+# while the marker is there, so it goes last.
+- name: Count every table's rows after the rollback
+  ansible.builtin.script:
+    cmd: "{{ role_path }}/../update/files/row_counts.sh {{ __rollback_project | quote }}"
+  register: __rollback_counts
+  changed_when: false
+
+# script runs under a terminal, which ends each line with CRLF. The file is
+# written with LF, as the update's counts are, so a diff compares them line
+# by line.
+- name: Write row-counts-rollback
+  ansible.builtin.copy:
+    content: "{{ __rollback_counts.stdout_lines | join(__rollback_nl) }}\n"
+    dest: "{{ __rollback_backup }}/row-counts-rollback"
+    owner: root
+    group: root
+    mode: "0644"
+  vars:
+    __rollback_nl: "\n"
+
+- name: Read row-counts-before
+  ansible.builtin.slurp:
+    path: "{{ __rollback_backup }}/row-counts-before"
+  register: __rollback_before
+
+- name: Fail when a table has fewer rows than before the update
+  ansible.builtin.assert:
+    that: __rollback_lost | length == 0
+    fail_msg: >-
+      After the rollback, a table has fewer rows than before the update:
+      {{ __rollback_lost }}. Compare {{ __rollback_backup }}/row-counts-before
+      with row-counts-rollback beside it.
+    quiet: true
+  vars:
+    __rollback_before_rows: >-
+      {{ (__rollback_before.content | b64decode).splitlines() | map('split') | list }}
+    __rollback_after_rows: "{{ __rollback_counts.stdout_lines | map('split') | list }}"
+    __rollback_lost: >-
+      {%- set after = {} -%}
+      {%- for row in __rollback_after_rows if row | length == 3 and row[1] != '-' -%}
+      {%- set _ = after.update({row[0] ~ ' ' ~ row[1]: row[2] | int}) -%}
+      {%- endfor -%}
+      {%- set lost = [] -%}
+      {%- for row in __rollback_before_rows if row | length == 3 and row[1] != '-' -%}
+      {%- set table = row[0] ~ ' ' ~ row[1] -%}
+      {%- if table not in after -%}
+      {%- set _ = lost.append(table ~ ' ' ~ row[2] ~ ' -> missing') -%}
+      {%- elif after[table] < row[2] | int -%}
+      {%- set _ = lost.append(table ~ ' ' ~ row[2] ~ ' -> ' ~ after[table]) -%}
+      {%- endif -%}
+      {%- endfor -%}
+      {{- lost | join(', ') -}}
+
+- name: Delete the failed update's marker
+  ansible.builtin.file:
+    path: "{{ __rollback_backup }}/update-result"
+    state: absent

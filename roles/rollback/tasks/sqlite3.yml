@@ -1,0 +1,11 @@
+---
+# Installs sqlite3, which checks the restored databases and counts the rows.
+#
+# Unpinned: Ubuntu's archive drops each superseded build of sqlite3 a few days
+# after its replacement, so an exact pin would stop installing.
+- name: Install sqlite3
+  ansible.builtin.apt:
+    name: sqlite3
+    state: present
+    update_cache: true
+    install_recommends: false

@@ -7,8 +7,9 @@ argument_specs:
         C(install_sead_ref), which the operator sets back to the commit the
         node ran before the update, as SEAD's rollback procedure does. It
         reads the C(install) role's inputs and runs that role with them.
-      - Does nothing when the installed Compose files are already those at
-        C(install_sead_ref).
+      - When the installed Compose files are already those at
+        C(install_sead_ref) and the stack runs, it restores and restarts
+        nothing, and only counts the rows, as below.
       - Otherwise it picks the newest backup in C(rollback_backup_dir) whose
         C(pre-update-commit) is C(install_sead_ref), installs C(sqlite3) from
         Ubuntu's archive, pulls the images that ref pins, stops the stack,
@@ -18,12 +19,18 @@ argument_specs:
         role, counts the rows into C(row-counts-rollback) beside the backup,
         and fails, naming the table, when a table has fewer rows than before
         the update.
+      - Every run outside check mode counts the rows. Once no table has fewer
+        rows than before the update, the role deletes C(update-result), the
+        marker of a failed update, from the backup, so the C(update) role
+        runs again. A failed count leaves it.
       - It refuses, changing nothing, when C(install_compose_project_name)
         isn't C(stardome-sead), since the backup holds only that project's
         volumes; when no backup records C(install_sead_ref) as the commit the
-        node ran before an update; or when the node runs edge-service 1.4.0
-        or later and C(install_sead_ref) pins one before it, since a rollback
-        never crosses the token-key cutover.
+        node ran before an update, or the newest that does lacks a file the
+        rollback reads, even when the stack already runs at that ref; or when
+        the node runs edge-service 1.4.0 or later and C(install_sead_ref)
+        pins one before it, since a rollback never crosses the token-key
+        cutover.
     options:
       rollback_backup_dir:
         type: path
