@@ -25,13 +25,13 @@ argument_specs:
         newest backup the role took under C(update_backup_dir), one that
         holds C(pre-update-commit), holds C(update-result) with C(failed).
         Roll back from that backup with the C(stardome.sead_node.rollback)
-        playbook, then, once the rollback's C(row-counts-rollback) matches
-        the backup's C(row-counts-before), delete C(update-result) by hand.
-        Nothing deletes it for you.
-      - When the failed update crossed the token-key cutover, the rollback
-        refuses, and no C(row-counts-rollback) appears. Delete
-        C(update-result) by hand only once each table has at least as many
-        rows as in the backup's C(row-counts-before).
+        playbook, which deletes C(update-result) once no table has fewer rows
+        than in the backup's C(row-counts-before).
+      - Delete C(update-result) by hand in two cases only. When the failed
+        update crossed the token-key cutover, the rollback refuses, so delete
+        it once each table has at least as many rows as in the backup's
+        C(row-counts-before). When you choose not to roll back, delete it to
+        keep the update and its row counts as they are.
       - It refuses, changing nothing, when the C(compose.yaml) at
         C(install_sead_ref) mounts the token key pair of stardome-sead's
         token-key cutover and C(install_token_signing_key) or

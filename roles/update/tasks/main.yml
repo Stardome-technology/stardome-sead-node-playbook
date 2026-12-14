@@ -33,10 +33,12 @@
     quiet: true
 
 # A run that lost rows leaves update-result, holding failed, in its backup.
-# Only the operator deletes it, once the rollback has finished: install writes
-# .sead-ref before it starts the stack, so the node can't tell a rollback that
-# stopped halfway from one that finished, and an update after the half-finished
-# one would take the backup a later rollback restores. It comes before the stop
+# The rollback role deletes it once its row counts pass: install writes
+# .sead-ref before it starts the stack, so without the marker the node couldn't
+# tell a rollback that stopped halfway from one that finished, and an update
+# after the half-finished one would take the backup a later rollback restores.
+# The operator deletes it by hand only when the rollback role refuses to cross
+# the token-key cutover, or to keep the update. It comes before the stop
 # at the pinned ref, so every run is refused, at any ref, until then. Only the
 # update's own backups count, those that hold pre-update-commit, as the
 # rollback picks from them: another directory, or a backup taken by hand,
@@ -65,10 +67,12 @@
       Refusing to update: {{ __update_newest }}/update-result records that the
       update that took this backup lost rows. Roll back from it with the
       stardome.sead_node.rollback playbook, setting install_sead_ref to the
-      commit in its pre-update-commit. Once the rollback has finished and its
-      row-counts-rollback matches its row-counts-before, delete
-      {{ __update_newest }}/update-result. Until then every update is refused,
-      even one to the commit the node ran before. Nothing was changed.
+      commit in its pre-update-commit. Once no table has fewer rows than in
+      the backup's row-counts-before, the rollback deletes update-result.
+      Until then every update is refused, even one to the commit the node ran
+      before. Delete update-result by hand only when that playbook refuses a
+      rollback across the token-key cutover, or when you choose not to roll
+      back. Nothing was changed.
     quiet: true
   vars:
     __update_newest: >-
@@ -358,8 +362,8 @@
     __update_before: "{{ __update_before_lines | map('split') | list }}"
     __update_after: "{{ __update_counts_lines | map('split') | list }}"
 
-# The marker makes every later run refuse until the operator has rolled back
-# and deletes it, as the refusal at the top of this file says.
+# The marker makes every later run refuse until a rollback whose row counts
+# pass deletes it, as the refusal at the top of this file says.
 - name: Mark the backup as a failed update's
   ansible.builtin.copy:
     content: "failed\n"

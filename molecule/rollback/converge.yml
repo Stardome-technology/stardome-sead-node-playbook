@@ -1,8 +1,9 @@
 ---
 # Prepares the host as the site playbook would, installs the stack at the
 # inventory's ref, adds rows, updates the node to a newer ref with the update
-# role, which takes the backup, adds more rows and a stand-in edge.db, then
-# rolls the node back to the inventory's ref.
+# role, which takes the backup, adds more rows and a stand-in edge.db, marks
+# the backup as a failed update's, then rolls the node back to the inventory's
+# ref.
 #
 # The rows added before the update are in the backup, and those added after
 # it aren't, so the checks can tell a restore from no restore. They go into a
@@ -140,6 +141,24 @@
                 INSERT INTO molecule_stand_in VALUES ('written after the update');
           loop_control:
             label: "{{ item.db }}"
+
+        # As the update role marks its backup when its row count fails, for
+        # the check that the rollback deletes the marker.
+        - name: Find the update's backup
+          ansible.builtin.find:
+            paths: /var/backups/sead
+            patterns: pre-update-commit
+            recurse: true
+            depth: 2
+          register: converge_backup
+
+        - name: Mark the update's backup as a failed update's
+          ansible.builtin.copy:
+            content: "failed\n"
+            dest: "{{ converge_backup.files[0].path | dirname }}/update-result"
+            owner: root
+            group: root
+            mode: "0644"
 
         - name: Read the stand-in edge.db's checksum before the rollback
           ansible.builtin.stat:

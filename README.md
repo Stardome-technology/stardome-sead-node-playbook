@@ -701,18 +701,26 @@ since a backup without the commit the node ran can't be rolled back to. Run
 the `install` playbook at the commit the node runs, then update.
 
 If the update fails because a table lost rows, roll it back with the
-[`rollback`](#rollback) role. Until you delete the backup's `update-result`,
-every run of the `update` role fails, naming that file, and changes nothing.
-That includes a run at the commit the node ran before the update. Once the
-rollback has finished and its `row-counts-rollback` matches the backup's
-`row-counts-before`, delete `update-result` by hand. No role deletes it. A
-rollback that stopped halfway leaves the node looking rolled back. An update
-after it would take a new backup, and a later rollback would restore that one
-instead of the one taken before the failed update. When the failed update
-crossed the token-key cutover, the `rollback` role refuses, and SEAD's update
-runbook gives no recovery for it, so no `row-counts-rollback` appears. Delete
-`update-result` by hand only once each table has at least as many rows as in
-the backup's `row-counts-before`.
+[`rollback`](#rollback) role, which deletes the backup's `update-result` once
+no table has fewer rows than in `row-counts-before`. Until then, every run of
+the `update` role fails, naming that file, and changes nothing. That includes
+a run at the commit the node ran before the update. If the rollback stops
+halfway, run it again, and don't delete `update-result` by hand: without it,
+an update would take a new backup, and a later rollback would restore that one
+instead of the one taken before the failed update.
+
+Don't run the `install` playbook at the earlier commit instead of the
+rollback. It restores no database, and the `rollback` role then finds the
+stack already at that commit, so it only counts the rows. If you did, run
+`install` at the commit you updated to, then run the rollback.
+
+Delete `update-result` by hand in two cases only:
+
+- the failed update crossed the token-key cutover, so the `rollback` role
+  refuses, and SEAD's update runbook gives no recovery for it. Delete the file
+  only once each table has at least as many rows as in the backup's
+  `row-counts-before`;
+- you choose not to roll back, and keep the update without the rows it lost.
 
 The role reads no variable you must set beyond the `install` role's. For its
 own, see
@@ -733,8 +741,9 @@ ansible-playbook -i inventory.yml stardome.sead_node.rollback
 
 The role takes the `install` role's variables, and runs that role to install
 the previous files and start the stack. When the stack's Compose files are
-already those at `install_sead_ref` and every service runs healthy, it does
-nothing. Otherwise it:
+already those at `install_sead_ref` and every service runs healthy, it
+restores and restarts nothing, and does only steps 1, 3, 8, and 9. Otherwise
+it:
 
 1. picks the newest backup under `rollback_backup_dir`, `/var/backups/sead` by
   default, whose `pre-update-commit` is `install_sead_ref`;
@@ -751,7 +760,10 @@ nothing. Otherwise it:
   to be healthy;
 8. counts the rows, as `row-counts-rollback` in the backup's directory, and
   fails, naming each table with its counts, when a table has fewer rows than
-  in `row-counts-before` or is gone.
+  in `row-counts-before` or is gone;
+9. deletes `update-result`, the marker of a failed update, from the backup's
+  directory, so the [`update`](#update) role runs again. When step 8 fails,
+  the marker stays.
 
 The role always restores the databases, while the runbook restores them only
 when needed. **The restore drops every row written since the update's
@@ -767,7 +779,9 @@ The role fails, and changes nothing, when:
 - `install_compose_project_name` isn't `stardome-sead`, since the backup holds
   only that project's volumes;
 - no backup in `rollback_backup_dir` records `install_sead_ref` as the commit
-  the node ran before an update. Set `install_sead_ref` to that commit;
+  the node ran before an update, even when the stack already runs at
+  `install_sead_ref`, as when you haven't set it back. Set `install_sead_ref`
+  to that commit;
 - that backup lacks `pre-update-images`, either Compose file it recorded,
   `row-counts-before`, `sead.db` or `sourcedata.db`, or holds one empty;
 - the Compose files at `install_sead_ref` differ from those the backup
@@ -781,7 +795,8 @@ The role fails, and changes nothing, when:
   then tell whether the rollback crosses the cutover.
 
 In check mode, the role reports the pending rollback and stops before the
-pull.
+pull. When the stack already runs at `install_sead_ref`, it stops before it
+counts the rows.
 
 The runbook expects the stack to be healthy within 5 minutes. The `install`
 role waits up to 600 seconds, so a slow rollback on a real node still

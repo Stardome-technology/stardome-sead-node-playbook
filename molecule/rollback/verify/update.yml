@@ -1,0 +1,21 @@
+---
+# Runs the update role at the inventory's ref, whose Compose files the node
+# already holds, so it changes nothing: it finishes, or it refuses for the
+# marker of a failed update, which it looks for first. Sets
+# verify_rollback_update_msg to the failure's message, empty when the role
+# didn't fail. A dynamic include passes neither ignore_errors nor register to
+# the role's tasks, so rescue catches the failure and keeps its message.
+- name: Run the update role
+  block:
+    - name: Run the update role at the inventory's ref
+      ansible.builtin.include_role:
+        name: update
+
+    - name: Keep that the update role didn't fail
+      ansible.builtin.set_fact:
+        verify_rollback_update_msg: ""
+  rescue:
+    - name: Keep the update role's failure message
+      ansible.builtin.set_fact:
+        verify_rollback_update_msg: >-
+          {{ ansible_failed_result.msg | default('failed with no message') }}
