@@ -43,10 +43,9 @@ install_gossip_identity_dir: /var/lib/sead/gossip-keys
 # ipfs.stardome.cloud.
 install_ipfs_api_base_url: ""
 
-# Whether the edge is authorized: the org has authorized it and edge.db holds
-# its keys, as SEAD's install procedure sets up by hand. When true, the stack
-# starts with the edge profile, so edge-service runs, and the gateway's health
-# check includes it.
+# Whether the edge is enrolled, which you do by hand, as the README's "Enroll
+# the edge" section describes. When true, the stack starts with the edge
+# profile, so edge-service runs, and the gateway's health check includes it.
 install_edge_authorized: false
 
 # Required, and a secret: this edge's signing key, in hex.

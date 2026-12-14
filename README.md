@@ -30,6 +30,9 @@ ansible-galaxy collection install \
   'git+https://github.com/Stardome-technology/stardome-sead-node-playbook.git,<tag>'
 ```
 
+To install a commit that no release includes yet, use the commit's full SHA in
+place of `<tag>`.
+
 ## Quick start
 
 Copy `examples/inventory.example` into your
@@ -52,7 +55,8 @@ Keep your inventory in a private Git repository of plain YAML files. Keep one
 inventory for each set of hosts, shared by everyone who runs the playbook on
 them, because two inventories for the same hosts undo each other's changes.
 
-Pin the collection to a release tag in the repository's `requirements.yml`:
+In the repository's `requirements.yml`, pin the collection to a release tag or
+to a commit's full SHA, in place of `<tag>`:
 
 ```yaml
 collections:
@@ -532,13 +536,13 @@ steps maps to what the role does:
   image that mounts a volume creates its `/data` owned by `10001`, and Docker
   copies that owner into a volume that is still empty when a container mounts
   it.
-- Step 7, enroll the org and the edge: you do steps 3a to 3c of the enrollment
-  by hand, and seed `edge.db` as the step that brings up edge-service
-  describes. Then set `install_edge_authorized` to `true` and run the role
-  again. This time `.env` sets `COMPOSE_PROFILES='edge'` and adds edge-service
-  to the gateway's health check, and the role starts edge-service, as that step
-  does. Leave the variable set to `true`, so that later runs keep the `edge`
-  profile and edge-service in the gateway's health check.
+- Step 7, enroll the org and the edge: you enroll them by hand, as
+  [Enroll the edge](#enroll-the-edge) describes. Then set
+  `install_edge_authorized` to `true` and run the role again. This time `.env`
+  sets `COMPOSE_PROFILES='edge'` and adds edge-service to the gateway's health
+  check, and the role starts edge-service. Leave the variable set to `true`, so
+  that later runs keep the `edge` profile and edge-service in the gateway's
+  health check.
 
 The secret and key files belong to `10001`, the user that the stack's images
 run as, and have mode `0400`. Root owns the Compose files and `.env`, with mode
@@ -602,10 +606,77 @@ If you set `directories_gossip_identity_dir`, set `install_gossip_identity_dir`
 to the same path. For the other variables, such as the gossip peers, see
 [`roles/install/meta/argument_specs.yml`](roles/install/meta/argument_specs.yml).
 
+#### Enroll the edge
+
+Never copy `org-key-index.db` to a host that runs the default
+`install_sead_ref` or any other commit from after the token-key cutover. The
+file holds the org's full secret key, and the offline machine keeps signing
+with it. At the default commit, the step of SEAD's README that brings up
+edge-service still says to copy the file into `edge_data` as `edge.db`. Skip
+that step: edge-service creates its own `edge.db`, and the role does the rest
+of the step.
+
+If any of the org's edges ever ran a SEAD release before 1.4.0, don't sign with
+the offline `org-key-index.db` yet. Those edges also signed with the org's key,
+so the file can be behind, and signing from it can reuse a leaf. First follow
+[Releases before `sead_v1.4.0`](https://github.com/Stardome-technology/stardome-sead/blob/main/docs/replace-lost-node-runbook.md#releases-before-sead_v140-rotate-the-org-key-instead)
+in SEAD's replace-lost-node runbook. If you rotate the org's key as it says, the
+org gets a new ID, and each edge that the rotation covers gets a new ID, new
+keys, and its authorizations. Set the new values in your inventory, and for
+those edges do only the last of the following steps.
+
+At a commit from after the cutover, enroll the edge as follows. Run every
+signing command on the offline machine that holds the org's key, with the same
+`org-key-index.db`, and never two at once, because they can reuse a leaf. SEAD's
+commands name the `gen-bootstrap` image without a version, which runs `latest`,
+a tag for development: use `gen-bootstrap:1.4.2` instead. On Linux, also pass
+`--user "$(id -u):$(id -g)"` to each one, so that they can all write the same
+`org-key-index.db`.
+
+1. Register the org on the node. For the org's first edge, do steps 3a and 3b
+  of SEAD's
+  [README](https://github.com/Stardome-technology/stardome-sead/blob/da127de659a42342fc705449a435d9dd14d6d9de/README.md#3a--generate-the-module-endorsement-signature),
+  and keep the org genesis envelope and its event_id. For a later edge, don't
+  sign a new genesis: post the envelope that you kept, as step 3b shows. If the
+  node already has it, sead-core answers that the event exists.
+2. Sign and post the edge's authorization, as step
+  [3c](https://github.com/Stardome-technology/stardome-sead/blob/da127de659a42342fc705449a435d9dd14d6d9de/README.md#3c--authorize-the-edge-edgeauthorization)
+  describes.
+3. Sign the authorization of the edge's token key, which SEAD's step 3 doesn't
+  mention, as step
+  [3 of SEAD's replace-lost-node runbook](https://github.com/Stardome-technology/stardome-sead/blob/da127de659a42342fc705449a435d9dd14d6d9de/docs/replace-lost-node-runbook.md#3-authorize-the-new-token-key-offline-laptop)
+  describes. For `--edge-authorization-event-id`, pass the event_id of the
+  authorization from the previous step, which is characters 27 to 90 of its
+  envelope's hex.
+4. Post the token key's authorization with the command in step 3c, with
+  `new-token-key-authorization.hex`, the file that the runbook's command writes,
+  in place of `envelope.hex`.
+5. Set `install_edge_authorized` to `true` for that host, and run the role
+  again.
+
+At a commit from before the cutover, such as
+`47e799c2789c2ad9c9f0a5f5684ed972fbcd846e`, edge-service signs with the org's
+key and has no token key to authorize. Enroll only the org's first edge this
+way:
+
+1. Do steps 3a to 3c of SEAD's README at that commit.
+2. Once the last signing command has exited, copy `org-key-index.db` into the
+  `stardome-sead_edge_data` volume as `edge.db`, so that edge-service doesn't
+  reuse the leaves that those steps spent.
+3. Give the volume's directory and `edge.db` to `10001:10001`, and set the
+  file's mode to `0600`. Otherwise edge-service, which runs as `10001`, can't
+  write its database.
+4. Set `install_edge_authorized` to `true` for that host, and run the role
+  again.
+
+From then on, edge-service advances the org key's index in its own `edge.db`.
+Don't sign with the offline `org-key-index.db` again, and don't copy it to a
+second edge, because either can reuse a leaf.
+
 ### `update`
 
 Updates the SEAD stack on a host that the `install` role set up, as SEAD's
-[Update to new image digests](https://github.com/Stardome-technology/stardome-sead/blob/main/docs/update-runbook.md#update-to-new-image-digests)
+[Update to a release](https://github.com/Stardome-technology/stardome-sead/blob/main/docs/update-runbook.md#update-to-a-release)
 procedure does, to the commit that `install_sead_ref` pins. Move
 `install_sead_ref` in your inventory, then run the `update` playbook:
 
