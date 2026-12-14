@@ -11,8 +11,9 @@ Install the following tools:
 - GNU Make 3.81 or later
 - curl
 - unzip
-- [uv](https://docs.astral.sh/uv/) 0.13.10, which installs Python 3.14 and
-  the Python tools when it first runs
+- [uv](https://docs.astral.sh/uv/), in the version that `required-version` in
+  `pyproject.toml` sets, which installs Python 3.14 and the Python tools when
+  it first runs
 
 To run the Molecule tests on macOS with Apple silicon, also install the
 following tools:
