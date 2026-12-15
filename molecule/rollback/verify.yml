@@ -13,11 +13,13 @@
 # project name, which it refuses, then toward a ref no backup starts from, from
 # a backup that lacks its files, and from a backup whose images the ref doesn't
 # give back, which it refuses too, then in check mode, which changes nothing,
-# then from an edge-service with no version, which it refuses, between two refs
-# after the token-key cutover, which it doesn't refuse for the cutover, and
-# across the cutover, which it refuses. Verify loads no role, so it reads no
-# role default: the refs and paths are literals here. It runs as root, since
-# only root can read the volumes and the backup.
+# then from an edge-service with no version, which it refuses, toward a ref
+# that pins edge-service 1.4.0, which it refuses whatever the node runs,
+# between two refs after the token-key cutover, toward edge-service 1.4.2,
+# which it refuses neither for the cutover nor for its version, and across the
+# cutover, which it refuses. Verify loads no role, so it reads no role
+# default: the refs and paths are literals here. It runs as root, since only
+# root can read the volumes and the backup.
 - name: Verify
   hosts: all
   gather_facts: false
@@ -25,6 +27,9 @@
   vars:
     verify_rollback_new_ref: 506dbfadf20d4b06a81843d9e2d22dd1ce8bfa4d
     verify_rollback_cutover_ref: 00e111fd3ca1ab8f3745fb0ee3bbfd3518427b7d
+    # The commit that moved stardome-sead's images to 1.4.2, the first
+    # edge-service a node after the cutover may roll back to.
+    verify_rollback_floor_ref: da127de659a42342fc705449a435d9dd14d6d9de
     verify_rollback_dir: /opt/stardome-sead
     verify_rollback_backup_root: /var/backups/sead
     verify_rollback_volumes: /var/lib/docker/volumes
@@ -67,6 +72,15 @@
           {{ verify_rollback_pinned | combine({'compose.production.yaml':
             verify_rollback_pinned['compose.production.yaml']
             | regex_replace('(edge-service):1\.4\.0@', '\1:1.5.0@')}) }}
+
+    - name: Read the Compose files at the ref that moved to edge-service 1.4.2
+      ansible.builtin.include_tasks: verify/pinned.yml
+      vars:
+        verify_rollback_at: "{{ verify_rollback_floor_ref }}"
+
+    - name: Keep the 1.4.2 ref's Compose files
+      ansible.builtin.set_fact:
+        verify_rollback_floor: "{{ verify_rollback_pinned }}"
 
     - name: Read the update's backups
       ansible.builtin.include_tasks: verify/backups.yml
@@ -138,7 +152,10 @@
     - name: An edge-service with no version fails the role before any change
       ansible.builtin.include_tasks: verify/unversioned.yml
 
-    - name: A rollback between two refs after the token-key cutover isn't refused for the cutover
+    - name: A rollback to edge-service 1.4.0 fails, naming the version, before it changes anything
+      ansible.builtin.include_tasks: verify/deprecated.yml
+
+    - name: A rollback after the token-key cutover to edge-service 1.4.2 isn't refused for either
       ansible.builtin.include_tasks: verify/after_cutover.yml
 
     - name: A rollback across the token-key cutover fails, naming it, before it changes anything

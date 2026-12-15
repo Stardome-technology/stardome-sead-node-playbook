@@ -51,6 +51,31 @@
   changed_when: false
   loop: "{{ __rollback_compose_files }}"
 
+# The tag before the digest gives the image's version. The pinned ref's
+# edge-service with no version counts as 0, before the token-key cutover.
+- name: Read the pinned ref's edge-service version
+  ansible.builtin.set_fact:
+    __rollback_previous: >-
+      {{ (__rollback_pinned.results | map(attribute='content')
+        | map('from_yaml') | map(attribute='services') | combine(recursive=true))
+        ['edge-service'].image | default('')
+        | regex_search(':(\d+\.\d+\.\d+)@', '\1') | default(['0'], true) | first }}
+
+# Checked before the node's own files, its backup and whether the stack
+# already runs the pinned ref, so the refusal holds whatever the node runs.
+- name: Refuse a deprecated edge-service
+  ansible.builtin.assert:
+    that: __rollback_previous not in __rollback_deprecated_versions
+    fail_msg: >-
+      Refusing to roll back to a deprecated edge-service: stardome-sead
+      {{ __rollback_ref }} pins edge-service {{ __rollback_previous }}. SEAD
+      deprecates {{ __rollback_deprecated_versions | join(' and ') }} for every
+      node, since both can refuse to start on an edge whose edge.db holds
+      another key's row above the edge key's. A node at edge-service
+      {{ __rollback_cutover_version }} or later rolls back only to a commit
+      that pins edge-service 1.4.2 or later. Nothing was changed.
+    quiet: true
+
 - name: Read the installed Compose files
   ansible.builtin.slurp:
     path: "{{ install_stack_dir }}/{{ item }}"
@@ -182,20 +207,13 @@
 # pinned ref's edge-service with no version counts as before the cutover, so
 # a node after it refuses it; the node's own with no version is refused, since
 # the role can't tell which side of the cutover it is on.
-- name: Read edge-service's version, installed and pinned
+- name: Read the installed edge-service version
   ansible.builtin.set_fact:
     __rollback_running: >-
       {{ (__rollback_installed.results | map(attribute='content') | map('b64decode')
         | map('from_yaml') | map(attribute='services') | combine(recursive=true))
         ['edge-service'].image | default('')
-        | regex_search(__rollback_pattern, '\1') | default([''], true) | first }}
-    __rollback_previous: >-
-      {{ (__rollback_pinned.results | map(attribute='content')
-        | map('from_yaml') | map(attribute='services') | combine(recursive=true))
-        ['edge-service'].image | default('')
-        | regex_search(__rollback_pattern, '\1') | default(['0'], true) | first }}
-  vars:
-    __rollback_pattern: ':(\d+\.\d+\.\d+)@'
+        | regex_search(':(\d+\.\d+\.\d+)@', '\1') | default([''], true) | first }}
 
 - name: Refuse an installed edge-service with no version
   ansible.builtin.assert:
@@ -217,8 +235,8 @@
       edge-service {{ __rollback_running }}, and stardome-sead
       {{ __rollback_ref }} pins edge-service {{ __rollback_previous }}, before
       {{ __rollback_cutover_version }}. A node at
-      {{ __rollback_cutover_version }} or later rolls back only to a release
-      at or after it. Nothing was changed.
+      {{ __rollback_cutover_version }} or later rolls back only to a commit
+      that pins edge-service 1.4.2 or later. Nothing was changed.
     quiet: true
 
 # As the runbook's diff does, the rollback goes on only when the pinned ref

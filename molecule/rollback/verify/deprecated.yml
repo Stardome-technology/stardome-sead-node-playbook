@@ -1,0 +1,60 @@
+---
+# Checks that the role refuses a rollback to a ref that pins edge-service
+# 1.4.0, which SEAD deprecates for every node, whatever the node runs, and
+# changes nothing: the Compose files, the containers and the rows stay as they
+# were. The inventory's ref's Compose files go back in the stack's directory,
+# so the node runs edge-service 0.1.0 and the token-key cutover can't be what
+# refuses, and a rollback toward the cutover ref, whose edge-service is 1.4.0,
+# is pending. The after-cutover check, toward edge-service 1.4.2, is its
+# positive control. A dynamic include passes neither ignore_errors nor
+# register to the role's tasks, so rescue catches the failure and keeps its
+# message.
+- name: Make a rollback to edge-service 1.4.0 pending
+  ansible.builtin.include_tasks: pending.yml
+  vars:
+    verify_rollback_pending: "{{ verify_rollback_old }}"
+
+- name: Read the state before the run
+  ansible.builtin.include_tasks: state.yml
+
+- name: Keep the state before the run
+  ansible.builtin.set_fact:
+    verify_rollback_deprecated_before: "{{ verify_rollback_state }}"
+
+- name: Run the role toward edge-service 1.4.0
+  block:
+    - name: Run the role with install_sead_ref {{ verify_rollback_cutover_ref }}
+      ansible.builtin.include_role:
+        name: rollback
+      # The rollback role reads the ref to roll back to from the install
+      # role's variable, as the update role does. Goes once the rollback role
+      # takes an input of its own for it.
+      vars:
+        install_sead_ref: "{{ verify_rollback_cutover_ref }}"  # noqa: var-naming[no-role-prefix]
+
+    - name: Keep that the role didn't fail
+      ansible.builtin.set_fact:
+        verify_rollback_deprecated_msg: ""
+  rescue:
+    - name: Keep the failure's message
+      ansible.builtin.set_fact:
+        verify_rollback_deprecated_msg: >-
+          {{ ansible_failed_result.msg | default('failed with no message') }}
+
+- name: Read the state after the run
+  ansible.builtin.include_tasks: state.yml
+
+- name: Record the deprecated version check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_check: >-
+      From edge-service 0.1.0 toward edge-service 1.4.0, the role fails naming
+      the deprecated version and leaves the Compose files, the containers and
+      the rows as they were
+    verify_ok: >-
+      {{ verify_rollback_deprecated_msg is search('deprecated edge-service')
+        and verify_rollback_deprecated_msg is search('pins edge-service 1\.4\.0\b')
+        and verify_rollback_state == verify_rollback_deprecated_before
+        and verify_rollback_state.files
+          == [verify_rollback_old['compose.yaml'],
+            verify_rollback_old['compose.production.yaml']] }}
