@@ -27,10 +27,13 @@ argument_specs:
         isn't C(stardome-sead), since the backup holds only that project's
         volumes; when no backup records C(install_sead_ref) as the commit the
         node ran before an update, or the newest that does lacks a file the
-        rollback reads, even when the stack already runs at that ref; or when
-        the node runs edge-service 1.4.0 or later and C(install_sead_ref)
-        pins one before it, since a rollback never crosses the token-key
-        cutover.
+        rollback reads, even when the stack already runs at that ref; when
+        C(install_sead_ref) pins edge-service 1.4.0 or 1.4.1, which SEAD
+        deprecates for every node, whatever the node runs and even when the
+        stack already runs at that ref; or when the node runs edge-service
+        1.4.0 or later and C(install_sead_ref) pins one before it, since a
+        rollback never crosses the token-key cutover. A node after the cutover
+        rolls back only to a commit that pins edge-service 1.4.2 or later.
     options:
       rollback_backup_dir:
         type: path

@@ -31,3 +31,12 @@ __rollback_databases:
 # The first edge-service release after stardome-sead's token-key cutover. A
 # rollback never goes from it or later to a release before it.
 __rollback_cutover_version: 1.4.0
+
+# The edge-service releases SEAD deprecates for every node, since both can
+# refuse to start on an edge whose edge.db holds another key's row above the
+# edge key's. A rollback never goes to either, whatever the node runs. The
+# cutover version stays 1.4.0, so a node on 1.4.0 or 1.4.1 still can't roll
+# back across the cutover.
+__rollback_deprecated_versions:
+  - 1.4.0
+  - 1.4.1

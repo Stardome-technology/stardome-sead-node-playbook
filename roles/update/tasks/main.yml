@@ -154,8 +154,9 @@
       still run the commit in that backup's pre-update-commit, so a rollback
       may still be possible. The stardome.sead_node.rollback playbook accepts
       that commit, set as install_sead_ref, only when it pins edge-service
-      1.4.0 or later. It refuses a commit from before the cutover, since the
-      Compose files are already those from after it. When
+      1.4.2 or later. It refuses 1.4.0 and 1.4.1, which SEAD deprecates,
+      and a commit from before the cutover, since the Compose files are
+      already those from after it. When
       {{ update_backup_dir }} holds no backup with row-counts-before, as on a
       node moved across the cutover with the stardome.sead_node.install
       playbook, your first count is the only one to compare with. Then set
