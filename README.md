@@ -744,7 +744,8 @@ describes.
 Do steps 0 to 2 of the cutover order before the update: run sead-core 1.4.2 or
 later on every node, mint the edge's token key, and authorize it with the org's
 key. No role does step 0 alone, since each role moves all of a node's images
-together. The authorization stays a hand step too: sign it on the offline
+together; [Move sead-core alone to 1.4.2](#move-sead-core-alone-to-142) shows
+how to do it by hand. The authorization stays a hand step too: sign it on the offline
 machine that holds the org's key, then post it to sead-core, as step
 [3c-bis of SEAD's README](https://github.com/Stardome-technology/stardome-sead/blob/8e47c77d176540c21b941aca53745783156993a0/README.md#3c-bis--authorize-the-token-key-tokensigningkeyauthorization)
 describes. Then set `install_token_signing_key` and `install_token_public_key`
@@ -831,6 +832,65 @@ Delete `update-result` by hand in two cases only:
 The role reads no variable you must set beyond the `install` role's. For its
 own, see
 [`roles/update/meta/argument_specs.yml`](roles/update/meta/argument_specs.yml).
+
+#### Move sead-core alone to 1.4.2
+
+Step 0 of the cutover order in SEAD's
+[Token-key cutover](https://github.com/Stardome-technology/stardome-sead/blob/8e47c77d176540c21b941aca53745783156993a0/docs/token-key-cutover.md)
+asks for sead-core 1.4.2 or later on every node before any edge of the org
+crosses the cutover. On a node whose `install_sead_ref` pins an earlier
+sead-core, such as `47e799c2789c2ad9c9f0a5f5684ed972fbcd846e`, a third Compose
+file moves sead-core alone and leaves every other service at that commit. Run
+the following commands on the host, in the stack's directory,
+`install_stack_dir`.
+
+Write `compose.step0-sead-core.yml`, which sets only sead-core's image, by
+the digest that
+[`compose.production.yaml`](https://github.com/Stardome-technology/stardome-sead/blob/8e47c77d176540c21b941aca53745783156993a0/compose.production.yaml)
+pins at the default `install_sead_ref`:
+
+```sh
+sudo tee compose.step0-sead-core.yml > /dev/null << 'COMPOSE'
+services:
+  sead-core:
+    image: ghcr.io/stardome-technology/stardome-sead/sead-core:1.4.2@sha256:bdcca922c06210b09f22252a4775e339b68e02b347ad128ad35f754232976b5c
+COMPOSE
+```
+
+Add the file at the end of `COMPOSE_FILE` in `.env`, after the two standard
+files:
+
+```sh
+sudo sed -i -f - .env << 'SED'
+s/^COMPOSE_FILE=.*/COMPOSE_FILE='compose.yaml:compose.production.yaml:compose.step0-sead-core.yml'/
+SED
+```
+
+Pull sead-core's image, then start sead-core alone:
+
+```sh
+sudo docker compose pull sead-core
+sudo docker compose up -d sead-core
+```
+
+Once `sudo docker compose ps sead-core` shows it `healthy`, the node has
+done step 0.
+
+The override is only for step 0. While it is in place:
+
+- Don't run the `install` playbook. The role writes `.env` again with only
+  the two standard files, so sead-core goes back to the version that
+  `install_sead_ref` pins, and `compose.step0-sead-core.yml` stays in the
+  stack's directory.
+- The node doesn't run the images that its `install_sead_ref` pins. The
+  `update` and `rollback` roles still take it for a node at that commit,
+  since they tell which commit a node is at from its Compose files, not from
+  the images it runs.
+
+Remove the override when you move the node to a commit that pins SEAD 1.4.2
+or later, such as the default `install_sead_ref`. The `update` role runs the
+`install` role, which writes `.env` again without the override, so you only
+delete `compose.step0-sead-core.yml` from the stack's directory afterwards.
 
 ### `rollback`
 
