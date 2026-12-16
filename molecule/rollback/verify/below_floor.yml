@@ -1,0 +1,62 @@
+---
+# Checks that the role refuses a rollback between two refs after the
+# token-key cutover toward one that pins edge-service 1.4.2, below the 1.4.4
+# that a rollback goes to at the least, and changes nothing: the Compose
+# files, the containers and the rows stay as they were. The stack's directory
+# gets the cutover ref's Compose files with edge-service's tag raised to 1.5.0,
+# so the cutover can't be what refuses. The after-cutover check, toward
+# edge-service 1.4.4, is its positive control. A dynamic include passes
+# neither ignore_errors nor register to the role's tasks, so rescue catches
+# the failure and keeps its message.
+- name: Make a rollback from edge-service 1.5.0 pending
+  ansible.builtin.include_tasks: pending.yml
+  vars:
+    verify_rollback_pending: "{{ verify_rollback_after_cutover }}"
+
+- name: Read the state before the run
+  ansible.builtin.include_tasks: state.yml
+
+- name: Keep the state before the run
+  ansible.builtin.set_fact:
+    verify_rollback_below_floor_before: "{{ verify_rollback_state }}"
+
+- name: Run the role toward edge-service 1.4.2
+  block:
+    - name: Run the role with install_sead_ref {{ verify_rollback_under_ref }}
+      ansible.builtin.include_role:
+        name: rollback
+      # The rollback role reads the ref to roll back to from the install
+      # role's variable, as the update role does. Goes once the rollback role
+      # takes an input of its own for it.
+      vars:
+        install_sead_ref: "{{ verify_rollback_under_ref }}"  # noqa: var-naming[no-role-prefix]
+
+    - name: Keep that the role didn't fail
+      ansible.builtin.set_fact:
+        verify_rollback_below_floor_msg: ""
+  rescue:
+    - name: Keep the failure's message
+      ansible.builtin.set_fact:
+        verify_rollback_below_floor_msg: >-
+          {{ ansible_failed_result.msg | default('failed with no message') }}
+
+- name: Read the state after the run
+  ansible.builtin.include_tasks: state.yml
+
+- name: Record the below-floor check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_check: >-
+      From edge-service 1.5.0 toward edge-service 1.4.2, both after the
+      token-key cutover, the role fails naming 1.4.2 and the revocation
+      defect, not the cutover, and leaves the Compose files, the containers
+      and the rows as they were
+    verify_ok: >-
+      {{ verify_rollback_below_floor_msg
+          is search('Refusing to roll back to edge-service 1\.4\.2\b')
+        and verify_rollback_below_floor_msg is search('revocation defect')
+        and verify_rollback_below_floor_msg is not search('token-key cutover')
+        and verify_rollback_state == verify_rollback_below_floor_before
+        and verify_rollback_state.files
+          == [verify_rollback_after_cutover['compose.yaml'],
+            verify_rollback_after_cutover['compose.production.yaml']] }}
