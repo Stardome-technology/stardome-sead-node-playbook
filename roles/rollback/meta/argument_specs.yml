@@ -28,12 +28,15 @@ argument_specs:
         volumes; when no backup records C(install_sead_ref) as the commit the
         node ran before an update, or the newest that does lacks a file the
         rollback reads, even when the stack already runs at that ref; when
-        C(install_sead_ref) pins edge-service 1.4.0 or 1.4.1, which SEAD
-        deprecates for every node, whatever the node runs and even when the
-        stack already runs at that ref; or when the node runs edge-service
-        1.4.0 or later and C(install_sead_ref) pins one before it, since a
-        rollback never crosses the token-key cutover. A node after the cutover
-        rolls back only to a commit that pins edge-service 1.4.2 or later.
+        C(install_sead_ref) pins edge-service 1.4.0 to 1.4.3, below the
+        playbook's floor of 1.4.4, since releases before 1.4.3 have a
+        revocation defect that 1.4.3 fixed, and SEAD deprecates 1.4.0 and
+        1.4.1 for every node, whatever the node runs and
+        even when the stack already runs at that ref; or when the node runs
+        edge-service 1.4.0 or later and C(install_sead_ref) pins one before
+        it, since a rollback never crosses the token-key cutover. A node after
+        the cutover rolls back only to a commit that pins edge-service 1.4.4
+        or later.
     options:
       rollback_backup_dir:
         type: path

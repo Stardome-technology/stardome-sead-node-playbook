@@ -32,11 +32,16 @@ __rollback_databases:
 # rollback never goes from it or later to a release before it.
 __rollback_cutover_version: 1.4.0
 
-# The edge-service releases SEAD deprecates for every node, since both can
-# refuse to start on an edge whose edge.db holds another key's row above the
-# edge key's. A rollback never goes to either, whatever the node runs. The
-# cutover version stays 1.4.0, so a node on 1.4.0 or 1.4.1 still can't roll
-# back across the cutover.
-__rollback_deprecated_versions:
+# The edge-service releases a rollback never goes to, whatever the node runs,
+# so a rollback goes only to 1.4.4 or later, a floor stricter than SEAD's
+# runbook. Releases before 1.4.3 have a revocation defect that 1.4.3 fixed.
+# 1.4.3 is listed too, so that the floor holds exactly, though no
+# stardome-sead commit pins it. SEAD also deprecates 1.4.0 and 1.4.1 for every
+# node, since both can refuse to start on an edge whose edge.db holds another
+# key's row above the edge key's. The cutover version stays 1.4.0, so a node on
+# 1.4.0 or 1.4.1 still can't roll back across the cutover.
+__rollback_refused_versions:
   - 1.4.0
   - 1.4.1
+  - 1.4.2
+  - 1.4.3
