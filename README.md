@@ -784,12 +784,12 @@ When `update_backup_dir` holds a backup, compare each table's rows with
 run `install`, take no further writes, and keep the files. The stack may still
 run the commit in that backup's `pre-update-commit`, so a rollback may still be
 possible. The [`rollback`](#rollback) role accepts that commit, set as
-`install_sead_ref`, only when it pins edge-service 1.4.2 or later. It refuses
-1.4.0 and 1.4.1, which SEAD deprecates, and a commit from before the cutover,
-since the Compose files are already those from after it. When
-`update_backup_dir` holds no backup with `row-counts-before`, as on a node moved
-across the cutover with the `install` playbook, your first count is the only
-one to compare with.
+`install_sead_ref`, only when it pins edge-service 1.4.4 or later, since
+releases before 1.4.3 have a revocation defect that 1.4.3 fixed. It refuses
+1.4.0 to 1.4.3, and a commit from before the cutover, since the Compose files
+are already those from after it. When `update_backup_dir` holds no backup with
+`row-counts-before`, as on a node moved across the cutover with the `install`
+playbook, your first count is the only one to compare with.
 
 Then set `install_token_signing_key` and `install_token_public_key`, run the
 `install` playbook, which starts the stack at `install_sead_ref`, and count
@@ -905,13 +905,17 @@ backup. Then run the `rollback` playbook:
 ansible-playbook -i inventory.yml stardome.sead_node.rollback
 ```
 
-SEAD's runbook allows a rollback only to release 1.4.2 or later. The role
-refuses a commit that pins edge-service 1.4.0 or 1.4.1, since both can refuse
-to start, as [`update`](#update) describes. With its refusal of a rollback
-across the token-key cutover, a node after the cutover rolls back only to 1.4.2
-or later. A node on 0.1.0 can still roll back to another commit that pins
-0.1.0, which the runbook doesn't allow. When the node ran a release before
-1.4.2, update it to a later release that fixes the problem instead. If the
+SEAD's runbook allows a rollback only to release 1.4.2 or later. The role is
+stricter, and allows one only to 1.4.4 or later, since releases before 1.4.3
+have a revocation defect that 1.4.3 fixed. It refuses a commit that pins
+edge-service 1.4.0 to 1.4.3, and 1.4.0 and 1.4.1 can also refuse to start, as
+[`update`](#update) describes.
+With its refusal of a rollback across the token-key cutover, a node after the
+cutover rolls back only to 1.4.4 or later. Until SEAD pins a release after
+1.4.4, a node on 1.4.4 has no earlier release to roll back to. A node on 0.1.0
+can still roll back to another commit that pins 0.1.0, which the runbook
+doesn't allow. When the node ran a release
+before 1.4.4, update it to a later release that fixes the problem instead. If the
 failed update left `update-result` in its backup, a table lost rows, and the
 `update` role refuses to run. Delete that file by hand only in the two cases that
 [`update`](#update) gives.
@@ -955,9 +959,9 @@ The role fails, and changes nothing, when:
 
 - `install_compose_project_name` isn't `stardome-sead`, since the backup holds
   only that project's volumes;
-- `install_sead_ref` pins edge-service `1.4.0` or `1.4.1`, whatever the node
-  runs, even when the stack already runs at `install_sead_ref`, since SEAD
-  deprecates both;
+- `install_sead_ref` pins edge-service `1.4.0` to `1.4.3`, whatever the node
+  runs, even when the stack already runs at `install_sead_ref`, since the role
+  rolls back only to 1.4.4 or later;
 - no backup in `rollback_backup_dir` records `install_sead_ref` as the commit
   the node ran before an update, even when the stack already runs at
   `install_sead_ref`, as when you haven't set it back. Set `install_sead_ref`

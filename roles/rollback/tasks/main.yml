@@ -63,17 +63,18 @@
 
 # Checked before the node's own files, its backup and whether the stack
 # already runs the pinned ref, so the refusal holds whatever the node runs.
-- name: Refuse a deprecated edge-service
+- name: Refuse edge-service 1.4.0 to 1.4.3
   ansible.builtin.assert:
-    that: __rollback_previous not in __rollback_deprecated_versions
+    that: __rollback_previous not in __rollback_refused_versions
     fail_msg: >-
-      Refusing to roll back to a deprecated edge-service: stardome-sead
-      {{ __rollback_ref }} pins edge-service {{ __rollback_previous }}. SEAD
-      deprecates {{ __rollback_deprecated_versions | join(' and ') }} for every
-      node, since both can refuse to start on an edge whose edge.db holds
-      another key's row above the edge key's. A node at edge-service
-      {{ __rollback_cutover_version }} or later rolls back only to a commit
-      that pins edge-service 1.4.2 or later. Nothing was changed.
+      Refusing to roll back to edge-service {{ __rollback_previous }}:
+      stardome-sead {{ __rollback_ref }} pins it, and a node rolls back only to
+      a commit that pins edge-service 1.4.4 or later, since releases before
+      1.4.3 have a revocation defect that 1.4.3 fixed. SEAD also deprecates
+      1.4.0 and 1.4.1 for every node, since both can refuse to start on an
+      edge whose edge.db holds another key's row above the edge key's. Update
+      the node to a later release that fixes the problem instead. Nothing was
+      changed.
     quiet: true
 
 - name: Read the installed Compose files
@@ -236,7 +237,7 @@
       {{ __rollback_ref }} pins edge-service {{ __rollback_previous }}, before
       {{ __rollback_cutover_version }}. A node at
       {{ __rollback_cutover_version }} or later rolls back only to a commit
-      that pins edge-service 1.4.2 or later. Nothing was changed.
+      that pins edge-service 1.4.4 or later. Nothing was changed.
     quiet: true
 
 # As the runbook's diff does, the rollback goes on only when the pinned ref

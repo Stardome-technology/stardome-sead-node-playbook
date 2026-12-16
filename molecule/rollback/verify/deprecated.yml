@@ -5,7 +5,7 @@
 # were. The inventory's ref's Compose files go back in the stack's directory,
 # so the node runs edge-service 0.1.0 and the token-key cutover can't be what
 # refuses, and a rollback toward the cutover ref, whose edge-service is 1.4.0,
-# is pending. The after-cutover check, toward edge-service 1.4.2, is its
+# is pending. The after-cutover check, toward edge-service 1.4.4, is its
 # positive control. A dynamic include passes neither ignore_errors nor
 # register to the role's tasks, so rescue catches the failure and keeps its
 # message.
@@ -52,8 +52,8 @@
       the deprecated version and leaves the Compose files, the containers and
       the rows as they were
     verify_ok: >-
-      {{ verify_rollback_deprecated_msg is search('deprecated edge-service')
-        and verify_rollback_deprecated_msg is search('pins edge-service 1\.4\.0\b')
+      {{ verify_rollback_deprecated_msg is search('Refusing to roll back to edge-service 1\.4\.0\b')
+        and verify_rollback_deprecated_msg is search('deprecates 1\.4\.0 and 1\.4\.1')
         and verify_rollback_state == verify_rollback_deprecated_before
         and verify_rollback_state.files
           == [verify_rollback_old['compose.yaml'],
