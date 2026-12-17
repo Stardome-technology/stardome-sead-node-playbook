@@ -1,11 +1,13 @@
 ---
 namespace: stardome
 name: sead_node
-version: 0.1.0
+version: 0.2.0
 readme: README.md
 authors:
   - Stardome-technology
-description: Prepares hosts to run a SEAD node.
+description: >-
+  Prepares Ubuntu hosts to run a SEAD node, then installs, updates, rolls back,
+  and removes its SEAD stack, with a demo that creates and enrolls a node.
 license:
   - Apache-2.0
 tags:

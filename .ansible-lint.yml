@@ -10,7 +10,3 @@ supported_ansible_also:
   - "2.20."
   - "2.21."
   - "2.22."
-# The collection's releases have no changelog yet. Remove this once the first
-# release adds one.
-skip_list:
-  - galaxy[no-changelog]
