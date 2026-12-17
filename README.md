@@ -1,8 +1,9 @@
 # `stardome-sead-node-playbook`
 
 This repository is the Ansible collection `stardome.sead_node`, which prepares
-hosts to run a SEAD node. Its `site` playbook applies the collection's roles to
-the hosts in your inventory.
+hosts to run a SEAD node, then installs, updates, rolls back, and removes its
+SEAD stack. Its `site` playbook applies the host-preparation roles to the hosts
+in your inventory, and each other role has its own playbook.
 
 To contribute to the collection, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -503,6 +504,13 @@ early. Install certbot from its snap instead if one of the following happens:
 - The CA revokes certificates in bulk, and hosts keep serving revoked
   certificates because certbot can't learn about the revocation through ARI.
 - You need the `tlsserver` or `shortlived` certificate profile.
+
+Stardome's own guides, SEAD's
+[remote VPS deployment](https://github.com/Stardome-technology/stardome-sead/blob/e6d4b09ebd64f90eb8192d44da55161645285c56/docs/setup-vps.md#6-nginx-reverse-proxy)
+and the IPFS node's
+[setup guide](https://github.com/Stardome-technology/stardome-ipfs/blob/0b0c8f877782896d7bb69402871bca0a4bf8ec0d/SETUP.md#1-nginx-reverse-proxy),
+install certbot from its snap to get ARI. The role stays on Ubuntu's package
+because none of the preceding events has happened yet.
 
 ### `install`
 
