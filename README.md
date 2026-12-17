@@ -913,11 +913,12 @@ backup. Then run the `rollback` playbook:
 ansible-playbook -i inventory.yml stardome.sead_node.rollback
 ```
 
-SEAD's runbook allows a rollback only to release 1.4.2 or later. The role is
-stricter, and allows one only to 1.4.4 or later, since releases before 1.4.3
-have a revocation defect that 1.4.3 fixed. It refuses a commit that pins
-edge-service 1.4.0 to 1.4.3, and 1.4.0 and 1.4.1 can also refuse to start, as
-[`update`](#update) describes.
+The role allows a rollback only to 1.4.4 or later, since releases before 1.4.3
+have a revocation defect that 1.4.3 fixed. This floor is the playbook's own
+choice. The version of the runbook linked earlier still names 1.4.2, but SEAD
+has since [set the same floor](https://github.com/Stardome-technology/stardome-sead/blob/a7491a3222e7bc29c7b7ee90f200b0415de92a5f/docs/rollback-runbook.md).
+The role refuses a commit that pins edge-service 1.4.0 to 1.4.3, and 1.4.0 and
+1.4.1 can also refuse to start, as [`update`](#update) describes.
 With its refusal of a rollback across the token-key cutover, a node after the
 cutover rolls back only to 1.4.4 or later. Until SEAD pins a release after
 1.4.4, a node on 1.4.4 has no earlier release to roll back to. A node on 0.1.0
