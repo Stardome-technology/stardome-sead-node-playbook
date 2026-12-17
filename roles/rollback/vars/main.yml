@@ -33,8 +33,8 @@ __rollback_databases:
 __rollback_cutover_version: 1.4.0
 
 # The edge-service releases a rollback never goes to, whatever the node runs,
-# so a rollback goes only to 1.4.4 or later, a floor stricter than SEAD's
-# runbook. Releases before 1.4.3 have a revocation defect that 1.4.3 fixed.
+# so a rollback goes only to 1.4.4 or later, the same floor that SEAD's
+# runbook sets. Releases before 1.4.3 have a revocation defect that 1.4.3 fixed.
 # 1.4.3 is listed too, so that the floor holds exactly, though no
 # stardome-sead commit pins it. SEAD also deprecates 1.4.0 and 1.4.1 for every
 # node, since both can refuse to start on an edge whose edge.db holds another
