@@ -27,7 +27,7 @@ argument_specs:
     options:
       install_sead_ref:
         type: str
-        default: e6d4b09ebd64f90eb8192d44da55161645285c56
+        default: ded6a0983ebcfa29b98db5ae15b3b1a68f012fe0
         description:
           - The stardome-sead commit whose C(compose.yaml) and
             C(compose.production.yaml) the role installs, a full SHA.
