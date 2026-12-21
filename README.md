@@ -799,9 +799,12 @@ are already those from after it. When `update_backup_dir` holds no backup with
 `row-counts-before`, as on a node moved across the cutover with the `install`
 playbook, your first count is the only one to compare with.
 
-Then set `install_token_signing_key` and `install_token_public_key`, run the
-`install` playbook, which starts the stack at `install_sead_ref`, and count
-again. Compare each table's rows with your first count, and with that
+If `COMPOSE_FILE` in `.env` still names `compose.step0-sead-core.yml`, take it
+out, and if the file is still in the stack's directory, delete it, since the
+`install` playbook fails until you do both. Then set
+`install_token_signing_key` and `install_token_public_key`, run the `install`
+playbook, which starts the stack at `install_sead_ref`, and count again.
+Compare each table's rows with your first count, and with that
 `row-counts-before` if there is one. When every table has at least as many
 rows, delete the files by hand. When a table has fewer rows or is gone, the
 update lost data: take no further writes, keep the files, and don't update
@@ -813,7 +816,10 @@ isn't `stardome-sead`, since the backup script reads only that project's
 volumes. It also fails, and changes nothing, when the stack's directory holds
 no `.sead-ref`, as on a node installed before the `install` role wrote it,
 since a backup without the commit the node ran can't be rolled back to. Run
-the `install` playbook at the commit the node runs, then update.
+the `install` playbook at the commit the node runs, then update. On a node with
+the override that [Move sead-core alone to 1.4.4](#move-sead-core-alone-to-144)
+adds, where the `install` playbook fails, write the full SHA of the commit that
+the node's Compose files come from into `.sead-ref` by hand instead.
 
 If the update fails because a table lost rows, roll it back with the
 [`rollback`](#rollback) role, which deletes the backup's `update-result` once
@@ -884,12 +890,20 @@ sudo docker compose up -d sead-core
 Once `sudo docker compose ps sead-core` shows it `healthy`, the node has
 done step 0.
 
-The override is only for step 0. While it is in place:
+The override is only for step 0, and it's one-way. Once its sead-core has
+opened the node's database, don't move the node to a commit that pins a
+sead-core older than 1.4.2, the earliest that step 0 allows, even after you
+delete the file. A sead-core older than 1.4.0 still opens the database, since
+later versions only add tables and columns to it, but it doesn't know token-key
+authorizations (event type 12). It ignores those that the database holds, and
+the node silently goes back to its state before the cutover.
 
-- Don't run the `install` playbook. The role writes `.env` again with only
-  the two standard files, so sead-core goes back to the version that
-  `install_sead_ref` pins, and `compose.step0-sead-core.yml` stays in the
-  stack's directory.
+While the override is in place:
+
+- Don't run the `install` playbook. The role fails, and changes nothing, while
+  `compose.step0-sead-core.yml` is in the stack's directory or `.env` names
+  it. Otherwise it would write `.env` again with only the two standard files,
+  and sead-core would go back to the version that `install_sead_ref` pins.
 - The node doesn't run the images that its `install_sead_ref` pins. The
   `update` and `rollback` roles still take it for a node at that commit,
   since they tell which commit a node is at from its Compose files, not from
@@ -897,8 +911,9 @@ The override is only for step 0. While it is in place:
 
 Remove the override when you move the node to a commit that pins SEAD 1.4.4
 or later, such as the default `install_sead_ref`. The `update` role runs the
-`install` role, which writes `.env` again without the override, so you only
-delete `compose.step0-sead-core.yml` from the stack's directory afterwards.
+`install` role, which then doesn't refuse and writes `.env` again without the
+override, so you only delete `compose.step0-sead-core.yml` from the stack's
+directory afterwards. Until you delete it, the `install` playbook fails.
 
 ### `rollback`
 

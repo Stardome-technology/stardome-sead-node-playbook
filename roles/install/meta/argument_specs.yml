@@ -18,6 +18,12 @@ argument_specs:
         missing.
       - It never changes the gateway's certificate and key that
         C(gateway_tls) installs.
+      - Run on its own, it fails, and changes nothing, on a node that holds
+        the README's override for step 0 of the token-key cutover, while
+        C(compose.step0-sead-core.yml) is in the stack's directory or
+        C(.env) names it, since sead-core would go back to an earlier
+        version. The C(update) and C(rollback) roles, which run this one,
+        don't refuse for it.
     options:
       install_sead_ref:
         type: str

@@ -6,6 +6,18 @@ __install_compose_files:
   - compose.yaml
   - compose.production.yaml
 
+# The Compose file that the README's step 0 of the token-key cutover adds, which
+# the role refuses to install over.
+__install_step0_file: compose.step0-sead-core.yml
+
+# The roles that run this one and may do so over that file, by the names they
+# have when they run from roles/ and from the collection.
+__install_step0_exempt_roles:
+  - update
+  - rollback
+  - stardome.sead_node.update
+  - stardome.sead_node.rollback
+
 # Where the gateway's container mounts the stack's secrets/ directory.
 __install_gateway_certs: /etc/gateway/certs
 
