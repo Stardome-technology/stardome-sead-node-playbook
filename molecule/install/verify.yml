@@ -16,7 +16,7 @@
   gather_facts: false
   become: true
   vars:
-    verify_install_ref: e6d4b09ebd64f90eb8192d44da55161645285c56
+    verify_install_ref: ded6a0983ebcfa29b98db5ae15b3b1a68f012fe0
     verify_install_old_ref: 47e799c2789c2ad9c9f0a5f5684ed972fbcd846e
     verify_install_dir: /opt/stardome-sead
     verify_install_secrets: /opt/stardome-sead/secrets

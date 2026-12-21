@@ -136,7 +136,7 @@ If any edge of the org ever ran a SEAD release before 1.4.0, the offline
 `org-key-index.db` can be behind, and signing from it can reuse a leaf, which
 leaks the org's key. Before you sign anything, bring the file up to date, as
 step 2 of the cutover order in SEAD's
-[Token-key cutover](https://github.com/Stardome-technology/stardome-sead/blob/e6d4b09ebd64f90eb8192d44da55161645285c56/docs/token-key-cutover.md)
+[Token-key cutover](https://github.com/Stardome-technology/stardome-sead/blob/ded6a0983ebcfa29b98db5ae15b3b1a68f012fe0/docs/token-key-cutover.md)
 describes.
 
 To enroll the demo:
@@ -148,7 +148,7 @@ To enroll the demo:
   hex.
 
 - Sign the edge authorization, as step
-  [3c of SEAD's README](https://github.com/Stardome-technology/stardome-sead/blob/e6d4b09ebd64f90eb8192d44da55161645285c56/README.md#3c--authorize-the-edge-edgeauthorization)
+  [3c of SEAD's README](https://github.com/Stardome-technology/stardome-sead/blob/ded6a0983ebcfa29b98db5ae15b3b1a68f012fe0/README.md#3c--authorize-the-edge-edgeauthorization)
   describes:
 
   ```sh
@@ -166,7 +166,7 @@ To enroll the demo:
   ```
 
 - Once that command has exited, sign the token-key authorization, as step
-  [3c-bis of SEAD's README](https://github.com/Stardome-technology/stardome-sead/blob/e6d4b09ebd64f90eb8192d44da55161645285c56/README.md#3c-bis--authorize-the-token-key-tokensigningkeyauthorization)
+  [3c-bis of SEAD's README](https://github.com/Stardome-technology/stardome-sead/blob/ded6a0983ebcfa29b98db5ae15b3b1a68f012fe0/README.md#3c-bis--authorize-the-token-key-tokensigningkeyauthorization)
   describes:
 
   ```sh
@@ -187,7 +187,7 @@ To enroll the demo:
 
   Each signature spends one of the org key's leaves. Sign with the one
   `org-key-index.db`, one signature at a time, as
-  [Step 3 of SEAD's README](https://github.com/Stardome-technology/stardome-sead/blob/e6d4b09ebd64f90eb8192d44da55161645285c56/README.md#step-3--bootstrap-genesis)
+  [Step 3 of SEAD's README](https://github.com/Stardome-technology/stardome-sead/blob/ded6a0983ebcfa29b98db5ae15b3b1a68f012fe0/README.md#step-3--bootstrap-genesis)
   describes, and back the file up after each.
 
 - Copy `org-genesis.hex`, `edge-authorization.hex` and
@@ -506,7 +506,7 @@ early. Install certbot from its snap instead if one of the following happens:
 - You need the `tlsserver` or `shortlived` certificate profile.
 
 Stardome's own guides, SEAD's
-[remote VPS deployment](https://github.com/Stardome-technology/stardome-sead/blob/e6d4b09ebd64f90eb8192d44da55161645285c56/docs/setup-vps.md#6-nginx-reverse-proxy)
+[remote VPS deployment](https://github.com/Stardome-technology/stardome-sead/blob/ded6a0983ebcfa29b98db5ae15b3b1a68f012fe0/docs/setup-vps.md#6-nginx-reverse-proxy)
 and the IPFS node's
 [setup guide](https://github.com/Stardome-technology/stardome-ipfs/blob/0b0c8f877782896d7bb69402871bca0a4bf8ec0d/SETUP.md#1-nginx-reverse-proxy),
 install certbot from its snap to get ARI. The role stays on Ubuntu's package
@@ -516,14 +516,14 @@ because none of the preceding events has happened yet.
 
 Installs and starts the SEAD stack on a host that the `site` playbook has
 prepared. The role carries out SEAD's
-[Install on a fresh host](https://github.com/Stardome-technology/stardome-sead/blob/e6d4b09ebd64f90eb8192d44da55161645285c56/README.md#install-on-a-fresh-host)
+[Install on a fresh host](https://github.com/Stardome-technology/stardome-sead/blob/ded6a0983ebcfa29b98db5ae15b3b1a68f012fe0/README.md#install-on-a-fresh-host)
 procedure, at the commit that `install_sead_ref` pins.
 
 If any edge of the org ever ran a SEAD release before 1.4.0, the offline
 `org-key-index.db` can be behind, and signing from it can reuse a leaf, which
 leaks the org's key. Before you sign anything for this node, bring the file up
 to date, as step 2 of the cutover order in SEAD's
-[Token-key cutover](https://github.com/Stardome-technology/stardome-sead/blob/e6d4b09ebd64f90eb8192d44da55161645285c56/docs/token-key-cutover.md)
+[Token-key cutover](https://github.com/Stardome-technology/stardome-sead/blob/ded6a0983ebcfa29b98db5ae15b3b1a68f012fe0/docs/token-key-cutover.md)
 describes.
 
 Each of the procedure's steps maps to what the role does:
@@ -581,11 +581,11 @@ names whatever it is, so any other SEAD stack on the host shares them. See
 [Requirements](#requirements).
 
 The default `install_sead_ref` comes after SEAD's
-[token-key cutover](https://github.com/Stardome-technology/stardome-sead/blob/e6d4b09ebd64f90eb8192d44da55161645285c56/docs/token-key-cutover.md),
+[token-key cutover](https://github.com/Stardome-technology/stardome-sead/blob/ded6a0983ebcfa29b98db5ae15b3b1a68f012fe0/docs/token-key-cutover.md),
 so the role puts no org key on the host. Before you move a node to it, run
 sead-core 1.4.2 or later on every node, and mint and authorize the edge's
 token key, as steps 0 to 2 of the cutover order describe. Step
-[3c-bis of SEAD's README](https://github.com/Stardome-technology/stardome-sead/blob/e6d4b09ebd64f90eb8192d44da55161645285c56/README.md#3c-bis--authorize-the-token-key-tokensigningkeyauthorization)
+[3c-bis of SEAD's README](https://github.com/Stardome-technology/stardome-sead/blob/ded6a0983ebcfa29b98db5ae15b3b1a68f012fe0/README.md#3c-bis--authorize-the-token-key-tokensigningkeyauthorization)
 shows how to sign and post the authorization.
 
 To keep a node on the layout from before the cutover, set `install_sead_ref` to
@@ -648,7 +648,7 @@ the offline `org-key-index.db` yet. That edge also signed with the org's key,
 so the file can be behind, and signing from it can reuse a leaf, which leaks
 the org's key. First bring the file up to date, as step 2 of the cutover order
 in SEAD's
-[Token-key cutover](https://github.com/Stardome-technology/stardome-sead/blob/e6d4b09ebd64f90eb8192d44da55161645285c56/docs/token-key-cutover.md)
+[Token-key cutover](https://github.com/Stardome-technology/stardome-sead/blob/ded6a0983ebcfa29b98db5ae15b3b1a68f012fe0/docs/token-key-cutover.md)
 describes. The step has you stop edge-service on every edge of the org, and
 keep it stopped until that edge runs 1.4.2 or later with its token key.
 
@@ -668,15 +668,15 @@ a tag for development: use `gen-bootstrap:1.4.4` instead. On Linux, also pass
 
 1. Register the org on the node. For the org's first edge, do steps 3a and 3b
   of SEAD's
-  [README](https://github.com/Stardome-technology/stardome-sead/blob/e6d4b09ebd64f90eb8192d44da55161645285c56/README.md#3a--generate-the-module-endorsement-signature),
+  [README](https://github.com/Stardome-technology/stardome-sead/blob/ded6a0983ebcfa29b98db5ae15b3b1a68f012fe0/README.md#3a--generate-the-module-endorsement-signature),
   and keep the org genesis envelope and its event_id. For a later edge, don't
   sign a new genesis: post the envelope that you kept, as step 3b shows. If the
   node already has it, sead-core answers that the event exists.
 2. Sign and post the edge's authorization, as step
-  [3c](https://github.com/Stardome-technology/stardome-sead/blob/e6d4b09ebd64f90eb8192d44da55161645285c56/README.md#3c--authorize-the-edge-edgeauthorization)
+  [3c](https://github.com/Stardome-technology/stardome-sead/blob/ded6a0983ebcfa29b98db5ae15b3b1a68f012fe0/README.md#3c--authorize-the-edge-edgeauthorization)
   describes.
 3. Sign and post the authorization of the edge's token key, as step
-  [3c-bis](https://github.com/Stardome-technology/stardome-sead/blob/e6d4b09ebd64f90eb8192d44da55161645285c56/README.md#3c-bis--authorize-the-token-key-tokensigningkeyauthorization)
+  [3c-bis](https://github.com/Stardome-technology/stardome-sead/blob/ded6a0983ebcfa29b98db5ae15b3b1a68f012fe0/README.md#3c-bis--authorize-the-token-key-tokensigningkeyauthorization)
   describes. For `--edge-authorization-event-id`, pass the event_id of the
   authorization from the previous step, which is characters 27 to 90 of its
   envelope's hex.
@@ -706,7 +706,7 @@ because either can reuse a leaf.
 ### `update`
 
 Updates the SEAD stack on a host that the `install` role set up, as SEAD's
-[Update to a release](https://github.com/Stardome-technology/stardome-sead/blob/e6d4b09ebd64f90eb8192d44da55161645285c56/docs/update-runbook.md#update-to-a-release)
+[Update to a release](https://github.com/Stardome-technology/stardome-sead/blob/ded6a0983ebcfa29b98db5ae15b3b1a68f012fe0/docs/update-runbook.md#update-to-a-release)
 procedure does, to the commit that `install_sead_ref` pins. Move
 `install_sead_ref` in your inventory, then run the `update` playbook:
 
@@ -737,7 +737,7 @@ Compose files at that commit don't read. Otherwise it:
   it fails, it writes `update-result`, holding `failed`, into the backup's
   directory;
 7. when the Compose files at `install_sead_ref` come after SEAD's
-  [token-key cutover](https://github.com/Stardome-technology/stardome-sead/blob/e6d4b09ebd64f90eb8192d44da55161645285c56/docs/token-key-cutover.md),
+  [token-key cutover](https://github.com/Stardome-technology/stardome-sead/blob/ded6a0983ebcfa29b98db5ae15b3b1a68f012fe0/docs/token-key-cutover.md),
   deletes `org_signing_key.hex` and `org_public_key.hex` from
   `install_key_dir`, as step 4 of the cutover order requires. An update
   between two commits from before the cutover keeps them.
@@ -746,7 +746,7 @@ Before you update a node across the cutover, the offline `org-key-index.db` can
 be behind, because the org's edges signed with the org's key too. Signing from
 it can then reuse a leaf, which leaks the org's key. Before you sign anything,
 bring the file up to date, as step 2 of the cutover order in SEAD's
-[Token-key cutover](https://github.com/Stardome-technology/stardome-sead/blob/e6d4b09ebd64f90eb8192d44da55161645285c56/docs/token-key-cutover.md)
+[Token-key cutover](https://github.com/Stardome-technology/stardome-sead/blob/ded6a0983ebcfa29b98db5ae15b3b1a68f012fe0/docs/token-key-cutover.md)
 describes.
 
 Do steps 0 to 2 of the cutover order before the update: run sead-core 1.4.2 or
@@ -755,7 +755,7 @@ key. No role does step 0 alone, since each role moves all of a node's images
 together; [Move sead-core alone to 1.4.4](#move-sead-core-alone-to-144) shows
 how to do it by hand. The authorization stays a hand step too: sign it on the offline
 machine that holds the org's key, then post it to sead-core, as step
-[3c-bis of SEAD's README](https://github.com/Stardome-technology/stardome-sead/blob/e6d4b09ebd64f90eb8192d44da55161645285c56/README.md#3c-bis--authorize-the-token-key-tokensigningkeyauthorization)
+[3c-bis of SEAD's README](https://github.com/Stardome-technology/stardome-sead/blob/ded6a0983ebcfa29b98db5ae15b3b1a68f012fe0/README.md#3c-bis--authorize-the-token-key-tokensigningkeyauthorization)
 describes. Then set `install_token_signing_key` and `install_token_public_key`
 in your inventory, and move `install_sead_ref`.
 
@@ -773,14 +773,14 @@ describes. Pin a commit whose images are 1.4.2 or later, which fixes it. The
 A node that has crossed the cutover never rolls back to a commit before it, so
 the [`rollback`](#rollback) role can't roll back a failed update across the
 cutover. See SEAD's
-[Across the token-key cutover (`sead_v1.4.0`)](https://github.com/Stardome-technology/stardome-sead/blob/e6d4b09ebd64f90eb8192d44da55161645285c56/docs/update-runbook.md#across-the-token-key-cutover-sead_v140).
+[Across the token-key cutover (`sead_v1.4.0`)](https://github.com/Stardome-technology/stardome-sead/blob/ded6a0983ebcfa29b98db5ae15b3b1a68f012fe0/docs/update-runbook.md#across-the-token-key-cutover-sead_v140).
 
 If an update across the cutover stops after it installs the new Compose files
 and before it deletes the org's key files, a rerun fails, naming the files,
 since the Compose files alone don't show that the update finished, and the
 stack may still run the commit before it. First count each table's rows on the
 host with the `row_counts` function in step 3 of SEAD's
-[update runbook](https://github.com/Stardome-technology/stardome-sead/blob/e6d4b09ebd64f90eb8192d44da55161645285c56/docs/update-runbook.md#3-count-every-tables-rows),
+[update runbook](https://github.com/Stardome-technology/stardome-sead/blob/ded6a0983ebcfa29b98db5ae15b3b1a68f012fe0/docs/update-runbook.md#3-count-every-tables-rows),
 and keep the output. Copy and run only that function, not the step's whole
 block, whose last line writes `row-counts-before` into `$BACKUP` and can
 overwrite a backup's counts. The function needs `sqlite3` on the host, which
@@ -850,7 +850,7 @@ own, see
 #### Move sead-core alone to 1.4.4
 
 Step 0 of the cutover order in SEAD's
-[Token-key cutover](https://github.com/Stardome-technology/stardome-sead/blob/e6d4b09ebd64f90eb8192d44da55161645285c56/docs/token-key-cutover.md)
+[Token-key cutover](https://github.com/Stardome-technology/stardome-sead/blob/ded6a0983ebcfa29b98db5ae15b3b1a68f012fe0/docs/token-key-cutover.md)
 asks for sead-core 1.4.2 or later on every node before any edge of the org
 crosses the cutover. On a node whose `install_sead_ref` pins an earlier
 sead-core, such as `47e799c2789c2ad9c9f0a5f5684ed972fbcd846e`, a third Compose
@@ -860,7 +860,7 @@ the following commands on the host, in the stack's directory,
 
 Write `compose.step0-sead-core.yml`, which sets only sead-core's image, by
 the digest that
-[`compose.production.yaml`](https://github.com/Stardome-technology/stardome-sead/blob/e6d4b09ebd64f90eb8192d44da55161645285c56/compose.production.yaml)
+[`compose.production.yaml`](https://github.com/Stardome-technology/stardome-sead/blob/ded6a0983ebcfa29b98db5ae15b3b1a68f012fe0/compose.production.yaml)
 pins at the default `install_sead_ref`:
 
 ```sh
@@ -918,7 +918,7 @@ directory afterwards. Until you delete it, the `install` playbook fails.
 ### `rollback`
 
 Rolls the SEAD stack back on a host that the `update` role updated, as SEAD's
-[rollback runbook](https://github.com/Stardome-technology/stardome-sead/blob/e6d4b09ebd64f90eb8192d44da55161645285c56/docs/rollback-runbook.md)
+[rollback runbook](https://github.com/Stardome-technology/stardome-sead/blob/ded6a0983ebcfa29b98db5ae15b3b1a68f012fe0/docs/rollback-runbook.md)
 describes, to the commit that `install_sead_ref` pins. Set `install_sead_ref`
 in your inventory back to the commit the node ran before the update, and keep
 it there, so a later `install` run doesn't put the newer commit back without a
@@ -928,17 +928,18 @@ backup. Then run the `rollback` playbook:
 ansible-playbook -i inventory.yml stardome.sead_node.rollback
 ```
 
-The role allows a rollback only to 1.4.4 or later, since releases before 1.4.3
-have a revocation defect that 1.4.3 fixed. This floor is the playbook's own
-choice. The version of the runbook linked earlier still names 1.4.2, but SEAD
-has since [set the same floor](https://github.com/Stardome-technology/stardome-sead/blob/a7491a3222e7bc29c7b7ee90f200b0415de92a5f/docs/rollback-runbook.md).
+The role allows a rollback only to 1.4.4 or later, the floor that the runbook
+sets, since releases before 1.4.3 have a revocation defect that 1.4.3 fixed.
 The role refuses a commit that pins edge-service 1.4.0 to 1.4.3, and 1.4.0 and
 1.4.1 can also refuse to start, as [`update`](#update) describes.
 With its refusal of a rollback across the token-key cutover, a node after the
 cutover rolls back only to 1.4.4 or later. Until SEAD pins a release after
-1.4.4, a node on 1.4.4 has no earlier release to roll back to. A node on 0.1.0
-can still roll back to another commit that pins 0.1.0, which the runbook
-doesn't allow. When the node ran a release
+1.4.4, a node on 1.4.4 has no earlier SEAD release to roll back to. It can
+still roll back to another commit that pins 1.4.4, such as
+`e6d4b09ebd64f90eb8192d44da55161645285c56`, which differs from the default
+commit only in its gateway, 0.2.1 instead of 0.2.2. A node on 0.1.0 can still
+roll back to another commit that pins 0.1.0, which the runbook doesn't allow.
+When the node ran a release
 before 1.4.4, update it to a later release that fixes the problem instead. If the
 failed update left `update-result` in its backup, a table lost rows, and the
 `update` role refuses to run. Delete that file by hand only in the two cases that
@@ -996,7 +997,7 @@ The role fails, and changes nothing, when:
   recorded, or resolve to other images than its `pre-update-images`;
 - the node runs edge-service `1.4.0` or later and `install_sead_ref` pins an
   edge-service before `1.4.0`, since a rollback never crosses SEAD's
-  [token-key cutover](https://github.com/Stardome-technology/stardome-sead/blob/e6d4b09ebd64f90eb8192d44da55161645285c56/docs/token-key-cutover.md).
+  [token-key cutover](https://github.com/Stardome-technology/stardome-sead/blob/ded6a0983ebcfa29b98db5ae15b3b1a68f012fe0/docs/token-key-cutover.md).
   An edge-service image at `install_sead_ref` with no version tag counts as
   before `1.4.0`;
 - the node's own edge-service image has no version tag, since the role can't
