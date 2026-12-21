@@ -1018,7 +1018,7 @@ own, see
 ### `remove`
 
 Removes the SEAD node from a host, as step 4 of SEAD's
-[Remove a Node](https://github.com/Stardome-technology/stardome-sead/blob/main/docs/remove-node-runbook.md#4-stop-the-node-and-delete-its-volumes-and-key-files-removed-node)
+[Remove a Node](https://github.com/Stardome-technology/stardome-sead/blob/ded6a0983ebcfa29b98db5ae15b3b1a68f012fe0/docs/remove-node-runbook.md#4-stop-the-node-and-delete-its-volumes-and-key-files-removed-node)
 procedure does. The role deletes the node's data and keys for good, so the
 `site` playbook doesn't run it. Run the `remove` playbook on the removed host
 alone:
@@ -1077,7 +1077,7 @@ gossip-node's identity key stay; delete them by hand, as step 4 describes.
 Then do step 5 of the procedure through the inventory: take the host out of
 it, take the host's multiaddr out of each peer's `install_gossip_bootstrap`,
 and run the `install` playbook on the peers one at a time, with `--limit`, as
-[step 5](https://github.com/Stardome-technology/stardome-sead/blob/main/docs/remove-node-runbook.md#5-drop-the-node-from-its-peers)
+[step 5](https://github.com/Stardome-technology/stardome-sead/blob/ded6a0983ebcfa29b98db5ae15b3b1a68f012fe0/docs/remove-node-runbook.md#5-drop-the-node-from-its-peers)
 staggers the restarts.
 
 You must set `remove_stack_dir`, the same path as `install_stack_dir`, and
