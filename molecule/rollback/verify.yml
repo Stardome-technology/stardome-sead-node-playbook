@@ -18,7 +18,8 @@
 # between two refs after the token-key cutover, toward edge-service 1.4.2,
 # which it refuses for its version, and toward edge-service 1.4.4, which it
 # refuses neither for the cutover nor for its version, and across the cutover,
-# which it refuses. Verify loads no role, so it reads no role
+# which it refuses. The very last check really rolls the node back again, with
+# the file of the cutover's step 0 override left over. Verify loads no role, so it reads no role
 # default: the refs and paths are literals here. It runs as root, since only
 # root can read the volumes and the backup.
 - name: Verify
@@ -167,6 +168,9 @@
 
     - name: A rollback across the token-key cutover fails, naming it, before it changes anything
       ansible.builtin.include_tasks: verify/cutover.yml
+
+    - name: A rollback with the step 0 override's file left over finishes, with the stack healthy
+      ansible.builtin.include_tasks: verify/leftover.yml
 
     - name: Every check holds
       ansible.builtin.assert:

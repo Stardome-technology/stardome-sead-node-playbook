@@ -1,0 +1,103 @@
+---
+# Checks that an update goes through on a node with the override of step 0 of
+# the token-key cutover in place, though the install role alone refuses such a
+# node: the role finishes, .env no longer names the override's file, which
+# stays for the operator to delete, and sead-core is healthy on the image the
+# new ref pins. Puts the override in place as the README's "Move sead-core
+# alone to 1.4.4" does, with the image that ref pins. The node is already past
+# the cutover here, at SEAD 1.4.0, unlike one at step 0, which changes nothing
+# in how the roles treat the override. It moves the node to another ref, so it
+# runs last. A dynamic include passes neither ignore_errors nor register to
+# the role's tasks, so rescue catches the failure and keeps its message.
+- name: Read the Compose files at the ref to update to
+  ansible.builtin.include_tasks: pinned.yml
+  vars:
+    verify_update_at: "{{ verify_update_step0_ref }}"
+
+- name: Write the override's file
+  ansible.builtin.copy:
+    content: |
+      services:
+        sead-core:
+          image: {{ verify_update_pinned_images['sead-core'] }}
+    dest: "{{ verify_update_dir }}/compose.step0-sead-core.yml"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Name the override's file in .env
+  ansible.builtin.lineinfile:
+    path: "{{ verify_update_dir }}/.env"
+    regexp: "^COMPOSE_FILE="
+    line: >-
+      COMPOSE_FILE='compose.yaml:compose.production.yaml:compose.step0-sead-core.yml'
+
+# No module of ansible-core manages a Compose project, so docker runs.
+- name: Start sead-core alone on the override's image
+  ansible.builtin.command:
+    argv: [docker, compose, up, --detach, --wait, sead-core]
+    chdir: "{{ verify_update_dir }}"
+  changed_when: true
+
+- name: Read the stack's containers before the update
+  ansible.builtin.include_tasks: containers.yml
+
+- name: Keep the image sead-core runs before the update
+  ansible.builtin.set_fact:
+    verify_update_step0_image: >-
+      {{ (verify_update_containers['sead-core'] | default({})).Config.Image
+        | default('') }}
+
+- name: Update the node with the override in place
+  block:
+    - name: Run the role with install_sead_ref {{ verify_update_step0_ref }}
+      ansible.builtin.include_role:
+        name: update
+      # The update role runs the install role with the inventory's inputs, so a
+      # check that changes one names the install role's variable. Goes once the
+      # update role takes an input of its own for it.
+      vars:
+        install_sead_ref: "{{ verify_update_step0_ref }}"  # noqa: var-naming[no-role-prefix]
+
+    - name: Keep that the role didn't fail
+      ansible.builtin.set_fact:
+        verify_update_step0_msg: ""
+  rescue:
+    - name: Keep the failure's message
+      ansible.builtin.set_fact:
+        verify_update_step0_msg: >-
+          {{ ansible_failed_result.msg | default('failed with no message') }}
+
+- name: Read the stack's containers after the update
+  ansible.builtin.include_tasks: containers.yml
+
+- name: Read the stack's .env after the update
+  ansible.builtin.slurp:
+    path: "{{ verify_update_dir }}/.env"
+  register: verify_update_step0_env
+
+- name: Read the override's file after the update
+  ansible.builtin.stat:
+    path: "{{ verify_update_dir }}/compose.step0-sead-core.yml"
+  register: verify_update_step0_file
+
+- name: Record the step 0 override check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_update_step0_core: >-
+      {{ verify_update_containers['sead-core'] | default({}) }}
+    verify_check: >-
+      With step 0's override in place, an update to stardome-sead
+      {{ verify_update_step0_ref }} finishes, .env no longer names
+      compose.step0-sead-core.yml, the file stays, and sead-core is healthy
+      on the image that ref pins
+    verify_ok: >-
+      {{ verify_update_step0_image == verify_update_pinned_images['sead-core']
+        and verify_update_step0_msg == ''
+        and "COMPOSE_FILE='compose.yaml:compose.production.yaml'"
+          in (verify_update_step0_env.content | b64decode).splitlines()
+        and verify_update_step0_file.stat.exists
+        and verify_update_step0_core.Config.Image | default('')
+          == verify_update_pinned_images['sead-core']
+        and verify_update_step0_core.State.Health.Status | default('')
+          == 'healthy' }}

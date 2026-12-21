@@ -1,4 +1,56 @@
 ---
+# The override of step 0 of the token-key cutover, a third Compose file that
+# the README's "Move sead-core alone to 1.4.4" adds, runs a newer sead-core
+# than the node's commit pins. This role writes .env without it, so sead-core
+# would go back. The file counts even when .env doesn't name it, since the node
+# may not have moved to a later commit yet. find reads nothing, and doesn't
+# fail, when the directory or .env is missing, so a missing directory still
+# fails the first copy below.
+- name: Read whether the stack's directory holds the step 0 override
+  ansible.builtin.stat:
+    path: "{{ install_stack_dir }}/{{ __install_step0_file }}"
+    get_checksum: false
+  register: __install_step0_override
+
+- name: Read whether the stack's .env names the step 0 override
+  ansible.builtin.find:
+    paths: "{{ install_stack_dir }}"
+    patterns: .env
+    hidden: true
+    contains: "COMPOSE_FILE=.*{{ __install_step0_file | regex_escape }}"
+  register: __install_step0_env
+
+# The update role moves the node past the override, and the rollback role runs
+# this one with the stack stopped, so neither is refused.
+# ansible_parent_role_names is undefined when this role runs on its own, and
+# holds a role's full name when the role runs from the collection.
+- name: Refuse a node that holds the step 0 override
+  ansible.builtin.assert:
+    that:
+      - not __install_step0_override.stat.exists
+      - __install_step0_env.matched == 0
+    fail_msg: >-
+      Refusing to install: {{ install_stack_dir }} holds
+      {{ __install_step0_file }}, or its .env names that file, which moves
+      sead-core alone to a newer version for step 0 of the token-key cutover.
+      This role writes .env without it, so sead-core would go back to the
+      version that install_sead_ref pins. Set install_sead_ref to a
+      stardome-sead commit that pins SEAD 1.4.4 or later, run the
+      stardome.sead_node.update playbook with the file still in place, then
+      delete the file. If .env names the file but the file is gone, write it
+      again first, as the README's "Move sead-core alone to 1.4.4" shows. If,
+      with install_sead_ref at that commit, the update changes nothing, or
+      fails because the org's key files are left over, the stack's Compose
+      files are already that commit's: take the file out of COMPOSE_FILE in
+      .env if it's still there, and delete it. Then do what the update's
+      message says or, if it didn't fail, run this playbook again at that
+      commit. If the remove role has removed the node, only delete the file.
+      Nothing was changed.
+    quiet: true
+  when: >-
+    ansible_parent_role_names | default([])
+    | intersect(__install_step0_exempt_roles) | length == 0
+
 # The stack's directory, keys/ and secrets/ come from the directories and
 # gateway_tls roles. A missing one fails the first copy into it, with a
 # message that names it.

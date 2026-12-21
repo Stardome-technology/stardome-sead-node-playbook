@@ -1,0 +1,27 @@
+---
+# Checks that the role refuses a node that holds the override of step 0 of the
+# token-key cutover, compose.step0-sead-core.yml, and changes nothing: once
+# with the file in the stack's directory and .env not naming it, as an update
+# leaves the node, and once with .env naming it and the file gone. Each run is
+# at a ref from before the cutover, given the org's keys, so it would change
+# the Compose files, .sead-ref and .env if it went through. The rerun at that
+# ref that follows, with the same inputs and no override, is the positive
+# control. A dynamic include passes neither ignore_errors nor register to the
+# role's tasks, so rescue catches the failure and keeps its message.
+- name: Read the stack's .env before the override
+  ansible.builtin.slurp:
+    path: "{{ verify_install_dir }}/.env"
+  register: verify_install_step0_env
+
+- name: Try the role with the override's file, then with only .env naming it
+  ansible.builtin.include_tasks: step0_run.yml
+  loop:
+    - what: compose.step0-sead-core.yml in the stack's directory
+      file: true
+      env: false
+    - what: .env naming compose.step0-sead-core.yml
+      file: false
+      env: true
+  loop_control:
+    loop_var: verify_install_step0
+    label: "{{ verify_install_step0.what }}"
