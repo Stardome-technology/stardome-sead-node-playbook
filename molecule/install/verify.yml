@@ -4,11 +4,12 @@
 # stopping at the first. Verify loads no role, so it reads no role default: the
 # pinned ref is a literal here, and a bump of install_sead_ref changes it too.
 # The checks of the running stack read its containers once, as the converge
-# left them. The last four checks run the role again with other inputs: the
-# old ref's rerun moves the stack to that ref's images, the enrolled rerun
-# leaves the stack degraded, and the secret check overwrites the installed
-# gateway secrets and keys before its run fails, so they run last, in this
-# order. It runs as root, since only root and the containers' user can
+# left them. The last five checks run the role again: with a missing stack
+# directory and with step 0's override, both of which it refuses, then with
+# other inputs. The old ref's rerun moves the stack to that ref's images, the
+# enrolled rerun leaves the stack degraded, and the secret check overwrites
+# the installed gateway secrets and keys before its run fails, so they run
+# last, in this order. It runs as root, since only root and the containers' user can
 # read the key files.
 - name: Verify
   hosts: all
@@ -122,6 +123,9 @@
 
     - name: A stack directory that doesn't exist fails the role, naming it
       ansible.builtin.include_tasks: verify/missing.yml
+
+    - name: A node that holds the step 0 override fails the role before it changes anything
+      ansible.builtin.include_tasks: verify/step0.yml
 
     - name: A rerun at a ref from before the token-key cutover still writes the org's key files
       ansible.builtin.include_tasks: verify/old_ref.yml

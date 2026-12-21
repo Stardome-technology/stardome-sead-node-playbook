@@ -1,0 +1,69 @@
+---
+# Checks that a rollback goes through when compose.step0-sead-core.yml, the
+# override of step 0 of the token-key cutover, is left over in the stack's
+# directory and .env doesn't name it, as after an update whose operator didn't
+# delete the file. The install role alone refuses such a node, and the
+# rollback runs that role with the stack stopped, so a refusal there would
+# leave the node down. The install role first puts the node back at the newer
+# ref, so the rollback has the stack to stop and the databases to restore. It
+# runs last, since a rollback that fails halfway leaves the stack stopped. A
+# dynamic include passes neither ignore_errors nor register to the role's
+# tasks, so rescue catches the failure and keeps its message.
+- name: Put the node back at {{ verify_rollback_new_ref }}
+  ansible.builtin.include_role:
+    name: install
+  # The ref is the install role's own input, which the inventory keeps at the
+  # ref to roll back to.
+  vars:
+    install_sead_ref: "{{ verify_rollback_new_ref }}"  # noqa: var-naming[no-role-prefix]
+
+- name: Leave the override's file in the stack's directory
+  ansible.builtin.copy:
+    content: |
+      services:
+        sead-core:
+          image: sead-core.invalid/step0
+    dest: "{{ verify_rollback_dir }}/compose.step0-sead-core.yml"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Roll back with the file left over
+  block:
+    - name: Roll back to the inventory's ref
+      ansible.builtin.include_role:
+        name: rollback
+
+    - name: Keep that the role didn't fail
+      ansible.builtin.set_fact:
+        verify_rollback_leftover_msg: ""
+  rescue:
+    - name: Keep the failure's message
+      ansible.builtin.set_fact:
+        verify_rollback_leftover_msg: >-
+          {{ ansible_failed_result.msg | default('failed with no message') }}
+
+- name: Read the state after the rollback
+  ansible.builtin.include_tasks: state.yml
+
+- name: Record the leftover override check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_rollback_healthy: [sead-core, pin-service, source-data-service, gateway]
+    verify_check: >-
+      With compose.step0-sead-core.yml left over and .env not naming it, the
+      rollback finishes without failing, leaves the Compose files of
+      stardome-sead {{ install_sead_ref }}, every service but edge-service is
+      healthy, and gossip-node is running
+    verify_ok: >-
+      {{ verify_rollback_leftover_msg == ''
+        and verify_rollback_state.files
+          == [verify_rollback_old['compose.yaml'],
+            verify_rollback_old['compose.production.yaml']]
+        and verify_rollback_healthy
+          | select('in', verify_rollback_containers)
+          | map('extract', verify_rollback_containers)
+          | map(attribute='State.Health.Status', default='')
+          | select('equalto', 'healthy') | list | length == 4
+        and (verify_rollback_containers['gossip-node'] | default({})).State.Status
+          | default('') == 'running' }}

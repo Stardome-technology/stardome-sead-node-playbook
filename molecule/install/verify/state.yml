@@ -1,0 +1,24 @@
+---
+# Reads what the role changes into verify_install_state: the checksum of each
+# file in the stack's directory, keys/ and secrets/ included, and the time
+# each container started. A refused run compares the state before and after it.
+- name: Read the files in the stack's directory
+  ansible.builtin.find:
+    paths: "{{ verify_install_dir }}"
+    hidden: true
+    recurse: true
+    get_checksum: true
+  register: verify_install_state_files
+
+- name: Read the stack's containers
+  ansible.builtin.include_tasks: containers.yml
+
+- name: Keep the state
+  ansible.builtin.set_fact:
+    verify_install_state:
+      files: >-
+        {{ verify_install_state_files.files | sort(attribute='path')
+          | items2dict(key_name='path', value_name='checksum') }}
+      started: >-
+        {{ verify_install_containers | dict2items
+          | map(attribute='value.State.StartedAt') | sort }}

@@ -4,7 +4,8 @@
 # stopping at the first. The first checks read the node as the converge's
 # update across the cutover left it, and its backup. The last checks run the
 # role again: with the org's key files put back, as an update leaves them when
-# it stops before it deletes them, then with them deleted, in this order.
+# it stops before it deletes them, then with them deleted, then toward a
+# newer ref with the override of the cutover's step 0 in place, in this order.
 # Verify loads no role, so it reads no role default: the refs and paths are
 # literals here. It runs as root, since only root can read the volumes, the
 # backup and the key directory.
@@ -14,6 +15,9 @@
   become: true
   vars:
     verify_update_old_ref: 47e799c2789c2ad9c9f0a5f5684ed972fbcd846e
+    # The first commit whose images are at SEAD 1.4.4, which the override moves
+    # sead-core to.
+    verify_update_step0_ref: 4e2664400fc92e0492cf34763016425d08fda5e3
     verify_update_dir: /opt/stardome-sead
     verify_update_key_dir: /opt/stardome-sead/keys
     verify_update_backup_root: /var/backups/sead
@@ -73,6 +77,9 @@
 
     - name: A rerun with no org key file left over finishes
       ansible.builtin.include_tasks: verify/rerun.yml
+
+    - name: An update with the step 0 override in place finishes and drops it from .env
+      ansible.builtin.include_tasks: verify/step0.yml
 
     - name: Every check holds
       ansible.builtin.assert:

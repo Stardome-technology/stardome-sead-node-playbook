@@ -1,0 +1,79 @@
+---
+# Runs the role once on a node that holds part of step 0's override, checks
+# that it refuses and changes nothing, then takes the override away. Takes
+# verify_install_step0, with what, the part's description, file, whether the
+# stack's directory holds the override's file, and env, whether .env names it,
+# and verify_install_step0_env, the .env without the override.
+- name: Write the override's file
+  ansible.builtin.copy:
+    content: |
+      services:
+        sead-core:
+          image: sead-core.invalid/step0
+    dest: "{{ verify_install_dir }}/compose.step0-sead-core.yml"
+    owner: root
+    group: root
+    mode: "0644"
+  when: verify_install_step0.file
+
+- name: Name the override's file in .env
+  ansible.builtin.lineinfile:
+    path: "{{ verify_install_dir }}/.env"
+    regexp: "^COMPOSE_FILE="
+    line: >-
+      COMPOSE_FILE='compose.yaml:compose.production.yaml:compose.step0-sead-core.yml'
+  when: verify_install_step0.env
+
+- name: Read the stack's files and containers before the run
+  ansible.builtin.include_tasks: state.yml
+
+- name: Keep the state before the run
+  ansible.builtin.set_fact:
+    verify_install_step0_before: "{{ verify_install_state }}"
+
+- name: Run the role with the override
+  block:
+    - name: Run the role at {{ verify_install_old_ref }}
+      ansible.builtin.include_role:
+        name: install
+      vars:
+        install_sead_ref: "{{ verify_install_old_ref }}"
+        install_org_signing_key: "{{ ci_sead_keys.org_secret_key }}"
+        install_org_public_key: "{{ ci_sead_keys.org_public_key }}"
+
+    - name: Keep that the role didn't fail
+      ansible.builtin.set_fact:
+        verify_install_step0_msg: ""
+  rescue:
+    - name: Keep the failure's message
+      ansible.builtin.set_fact:
+        verify_install_step0_msg: >-
+          {{ ansible_failed_result.msg | default('failed with no message') }}
+
+- name: Read the stack's files and containers after the run
+  ansible.builtin.include_tasks: state.yml
+
+- name: Delete the override's file
+  ansible.builtin.file:
+    path: "{{ verify_install_dir }}/compose.step0-sead-core.yml"
+    state: absent
+
+- name: Put back the .env without the override
+  ansible.builtin.copy:
+    content: "{{ verify_install_step0_env.content | b64decode }}"
+    dest: "{{ verify_install_dir }}/.env"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Record the step 0 override check
+  ansible.builtin.include_tasks: ../../shared/verify/record.yml
+  vars:
+    verify_check: >-
+      With {{ verify_install_step0.what }}, the role fails naming the file and
+      the update playbook, and leaves the Compose files, .env, .sead-ref, the
+      key and secret files and the containers as they were
+    verify_ok: >-
+      {{ 'compose.step0-sead-core.yml' in verify_install_step0_msg
+        and 'stardome.sead_node.update' in verify_install_step0_msg
+        and verify_install_state == verify_install_step0_before }}
