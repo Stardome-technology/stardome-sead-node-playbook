@@ -6,6 +6,24 @@ newest first. Its sections use the change types of
 follow [Semantic Versioning](https://semver.org/). Each release on GitHub gives
 its date and details.
 
+## 0.3.0
+
+### Changed
+
+- The `install` role installs gateway 0.2.2 by default, with SEAD 1.4.4 as
+  before. Gateway 0.2.2 rejects a pin whose token isn't bound to a payload
+  hash, or whose request doesn't carry the matching hash, as with pins from a
+  pin-service before SEAD 1.4.4. It also fixes how `/verify` decodes
+  attestations, and `/verify` now answers `ATTESTATION_UNDECODABLE` for one
+  that it fetches but can't decode.
+- The `install` role fails, before it changes anything, on a node that holds
+  the override from step 0 of the token-key cutover: while
+  `compose.step0-sead-core.yml` is in the stack's directory or `.env` names it.
+  To move such a node on, run the `update` playbook to SEAD 1.4.4 or later with
+  the file still in place, then delete the file, as "Move sead-core alone to
+  1.4.4" in the README describes. The `update` and `rollback` roles don't
+  refuse such a node.
+
 ## 0.2.0
 
 ### Added
