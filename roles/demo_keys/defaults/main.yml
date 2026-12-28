@@ -13,7 +13,7 @@
 # The keygen image, pinned by its digest.
 # renovate: datasource=docker depName=ghcr.io/stardome-technology/stardome-sead/keygen
 demo_keys_keygen_image: >-
-  ghcr.io/stardome-technology/stardome-sead/keygen:1.4.0@sha256:d2a4ebfc35bf19e4830c7428cc15a69946039e5477f57a707d9b14893f0f1901
+  ghcr.io/stardome-technology/stardome-sead/keygen:1.4.4@sha256:6ff45c85b45cc8164c36b6aa1de778d7c81b65eb880d2069cc77029cd7724487
 
 # The command that runs keygen on the controller, which needs Docker. The role
 # appends --label and --oid 0x12.
