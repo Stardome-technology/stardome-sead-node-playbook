@@ -5,15 +5,15 @@
 
 # Docker Engine.
 # renovate: datasource=deb depName=docker-ce
-docker_ce_version: 5:29.10.1-1~ubuntu.26.04~resolute
+docker_ce_version: 5:29.10.2-1~ubuntu.26.04~resolute
 
 # The docker command-line client.
 # renovate: datasource=deb depName=docker-ce-cli
-docker_ce_cli_version: 5:29.10.1-1~ubuntu.26.04~resolute
+docker_ce_cli_version: 5:29.10.2-1~ubuntu.26.04~resolute
 
 # containerd, the container runtime that Docker Engine runs containers with.
 # renovate: datasource=deb depName=containerd.io
-docker_containerd_version: 2.4.2-4~ubuntu.26.04~resolute
+docker_containerd_version: 2.4.3-1~ubuntu.26.04~resolute
 
 # The Buildx plugin, which builds images.
 # renovate: datasource=deb depName=docker-buildx-plugin

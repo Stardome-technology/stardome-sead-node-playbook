@@ -11,20 +11,20 @@ argument_specs:
       docker_ce_version:
         type: str
         # renovate: datasource=deb depName=docker-ce
-        default: 5:29.10.1-1~ubuntu.26.04~resolute
+        default: 5:29.10.2-1~ubuntu.26.04~resolute
         description:
           - The exact build of C(docker-ce), Docker Engine.
       docker_ce_cli_version:
         type: str
         # renovate: datasource=deb depName=docker-ce-cli
-        default: 5:29.10.1-1~ubuntu.26.04~resolute
+        default: 5:29.10.2-1~ubuntu.26.04~resolute
         description:
           - The exact build of C(docker-ce-cli), the docker command-line
             client.
       docker_containerd_version:
         type: str
         # renovate: datasource=deb depName=containerd.io
-        default: 2.4.2-4~ubuntu.26.04~resolute
+        default: 2.4.3-1~ubuntu.26.04~resolute
         description:
           - The exact build of C(containerd.io), the container runtime.
       docker_buildx_plugin_version:
